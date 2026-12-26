@@ -149347,7 +149347,7 @@ function _mpAvisoRender(){
     + horHtml + botones + '</div>';
   document.body.appendChild(div);
   if(_mpAvisoTimer) clearTimeout(_mpAvisoTimer);
-  _mpAvisoTimer = setTimeout(function(){ var e=document.getElementById('mp-aviso-login'); if(e) e.remove(); }, hor.length ? 40000 : 25000);
+  if(!hayPlanta) _mpAvisoTimer = setTimeout(function(){ var e=document.getElementById('mp-aviso-login'); if(e) e.remove(); }, hor.length ? 40000 : 25000);   /* con modelos de planta sin horario el aviso no se cierra solo: queda hasta que se cierre con la ✕ */
 }
 
 /* Carga el badge al arrancar el sistema (sin necesitar mp-lista en el DOM) */

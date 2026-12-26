@@ -2815,6 +2815,9 @@ tr:nth-child(even) td{background:rgba(0,80,160,.025)!important}
   setTimeout(function(){ clearInterval(_jdTotpSweep); }, 60000);
 })();
 </script>
+
+<!-- Encabezados de página: mismo margen derecho/izquierdo que Mis Colillas de Pago (sin salirse hasta el borde de la pantalla) -->
+<style id="jd-banner-margen">html body #page-bases-de-datos .efac3-banner,html body #page-exec-mi-bd .efac3-banner,html body #page-exec-calculadora .efac3-banner,html body #page-exec-base-datos .efac3-banner,html body #page-exec-facturacion .efac3-banner,html body #page-exec-fornax .efac3-banner,html body #page-reto-bono .efac3-banner,html body #page-admin-reto-bono .efac3-banner,html body #page-exec-informes-gestion .efac3-banner,html body #page-monitor-base-datos .efac3-banner,html body #page-gestion-comercial .efac3-banner,html body #page-crm .efac3-banner,html body #page-seguimiento-pendientes .efac3-banner,html body #page-mis-pendientes .efac3-banner,html body #page-admin-gc .efac3-banner,html body #page-mi-agenda .efac3-banner,html body #page-admin-multas .efac3-banner,html body #page-monitor-multas .efac3-banner,html body #page-reportes-desempeno .efac3-banner,html body #page-monitor-concurso .efac3-banner{margin-left:4px!important;margin-right:4px!important;width:auto!important;max-width:100%!important;box-sizing:border-box}</style>
 </head>
 <body>
 
@@ -3179,6 +3182,7 @@ tr:nth-child(even) td{background:rgba(0,80,160,.025)!important}
       <div id="nav-admin-gestor-item" class="nav-item nav-sub" onclick="goPage('exec-sol-gestor')" style="display:none;color:#007A50;font-weight:700"><span class="ico">🎯</span>Gestor de Solicitudes</div>
       <div id="nav-ger-sol-equipo-item" class="nav-item nav-sub" onclick="goPage('gestor-solicitudes-gerencia')" style="display:none;color:#0050A0;font-weight:700"><span class="ico">📥</span>Solicitudes del Equipo<span id="badge-sol-nuevas" class="jd-nav-badge" style="display:none">0</span></div>
       <div class="nav-item nav-sub" onclick="goPage('horarios')"><span class="ico">📅</span>Horarios Modelos</div>
+      <div class="nav-item nav-sub" onclick="goPage('asistencia-horarios');asisInit()"><span class="ico">🕒</span>Control de Asistencia</div>
       <div class="nav-item nav-sub" onclick="goPage('horarios-admin')"><span class="ico">🗓️</span>Horarios Administrativos</div>
     </div>
     <!-- MONITOR: Navegación exclusiva (oculta para otros roles) -->
@@ -3197,6 +3201,7 @@ tr:nth-child(even) td{background:rgba(0,80,160,.025)!important}
       <div class="nav-group-hdr" style="margin-top:8px;opacity:.55"><span>MIS MODELOS</span></div>
       <div class="nav-subgroup open" style="display:block">
         <div class="nav-item nav-sub" onclick="miBdPanelAbrir('monitor')" style="font-weight:700"><span class="ico">🗄️</span>Mi Base de Datos</div>
+        <div class="nav-item nav-sub" onclick="goPage('asistencia-horarios');asisInit()" style="font-weight:700"><span class="ico">🕒</span>Control de Asistencia</div>
       </div>
       <div class="nav-group-hdr" style="margin-top:8px;opacity:.55"><span>GESTIÓN COMERCIAL</span></div>
       <div class="nav-subgroup open" style="display:block">
@@ -6980,6 +6985,44 @@ tr:nth-child(even) td{background:rgba(0,80,160,.025)!important}
       <span class="fw6">📋 Asignaciones de esta semana</span>
     </div>
     <div id="hor-lista" style="padding:12px"></div>
+  </div>
+</div>
+
+<div id="page-asistencia-horarios" class="page">
+  <div class="efac3-banner">
+    <div style="display:flex;align-items:center;gap:18px">
+      <div style="width:54px;height:54px;border-radius:14px;background:rgba(0,80,160,.10);display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0;border:1px solid rgba(0,80,160,.22)">🕒</div>
+      <div>
+        <div style="font-size:22px;font-weight:800;color:#060E20;letter-spacing:-.3px;line-height:1.1">Control de Asistencia</div>
+        <div style="font-size:12.5px;color:#6888A8;margin-top:5px;line-height:1.4">Horario programado frente a lo real: asistió si tuvo horas de conexión o facturación ese día</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" onclick="asisSemana(-1)">◀ Semana anterior</button>
+      <div id="asis-semana-label" style="padding:7px 14px;background:rgba(200,168,75,.12);border:1px solid var(--gold);border-radius:7px;font-size:12px;font-weight:700;color:var(--gold);white-space:nowrap"></div>
+      <button class="btn btn-secondary btn-sm" onclick="asisSemana(1)">Semana siguiente ▶</button>
+      <button class="btn btn-secondary btn-sm" onclick="asisRefrescar()">↻ Actualizar</button>
+    </div>
+  </div>
+  <div id="asis-aviso"></div>
+  <div id="asis-ayer"></div>
+  <div id="asis-kpis" class="stats-grid" style="margin-bottom:18px"></div>
+  <div id="asis-filtros" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"></div>
+  <div class="card" style="padding:10px 16px;margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px">
+    <b style="color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Leyenda:</b>
+    <span>✅ Asistió</span><span>🟠 Parcial (conectó menos del 50 % de las horas programadas)</span><span>❌ No asistió (sin horas ni facturación)</span><span>📝 Justificada (excusa aprobada)</span><span>⏳ Sin dato (día no cerrado o sin datos cargados)</span>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div style="padding:12px 18px;border-bottom:1px solid var(--border)"><span class="fw6">🗓️ Malla de asistencia · modelo × día</span></div>
+    <div class="tbl-wrap" style="border:none;border-radius:0"><div id="asis-malla" style="padding:12px"></div></div>
+  </div>
+  <div class="card" style="margin-bottom:16px">
+    <div style="padding:12px 18px;border-bottom:1px solid var(--border)"><span class="fw6">⚠️ Novedades y excusas de la semana</span></div>
+    <div id="asis-incid" style="padding:12px"></div>
+  </div>
+  <div class="card">
+    <div style="padding:12px 18px;border-bottom:1px solid var(--border)"><span class="fw6">🔁 Reincidencia · 2 o más inasistencias sin justificar en 30 días</span></div>
+    <div id="asis-reinc" style="padding:12px"></div>
   </div>
 </div>
 </div><!-- #main -->
@@ -26091,6 +26134,11 @@ function _e3dChartPlat(c, platList){
 #page-portal-ext .px-r{padding:11px 0;border-bottom:1px solid #EEF3FA;min-width:0}
 #page-portal-ext .px-r span{display:block;font-size:10px;font-weight:700;color:#8FA3BF;text-transform:uppercase;letter-spacing:.5px}
 #page-portal-ext .px-r b{display:block;font-size:13.5px;color:#1F3864;font-weight:600;margin-top:3px;word-break:break-word}
+#px-edit-modal .px-card{background:#fff;border:1px solid #DCE6F0;border-radius:12px;box-shadow:0 1px 6px rgba(31,56,100,.06);overflow:hidden;margin-bottom:16px}
+#px-edit-modal .px-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px;padding:4px 20px 10px}
+#px-edit-modal .px-r{padding:11px 0;border-bottom:1px solid #EEF3FA;min-width:0}
+#px-edit-modal .px-r span{display:block;font-size:10px;font-weight:700;color:#8FA3BF;text-transform:uppercase;letter-spacing:.5px}
+#px-edit-modal .px-r b{display:block;font-size:13.5px;color:#1F3864;font-weight:600;margin-top:3px;word-break:break-word}
 #page-portal-ext .px-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
 #page-portal-ext .px-tbl th{background:#1F3864;color:#fff;font-size:10.5px;letter-spacing:.5px;text-transform:uppercase;padding:10px 14px;text-align:left;white-space:nowrap}
 #page-portal-ext .px-tbl td{padding:10px 14px;border-bottom:1px solid #EEF3FA;color:#1F3864;vertical-align:middle}
@@ -63617,9 +63665,9 @@ var _ACC_SECC = [
   /* Monitor */
   {k:'mon_est',  ps:['monitor'],           i:'📈', l:'Estadísticas',                     a:"miEst1Abrir('monitor')",                              pg:null,               b:['monitor']},
   {k:'mon_reto', ps:['monitor','ejecutivo'],i:'⭐',l:'Reto Estrella y Bono de Racha',    a:"goRetoBono()",                                        pg:'reto-bono',         b:['monitor'], eo:true},
-  {k:'sem',      ps:['monitor','ejecutivo','am_com'],i:'🏅',l:'Modelo de la Semana',              a:"rdNavOpen('semana')",                                 pg:null,               b:['monitor','admin'], eo:true},
-  {k:'top20',    ps:['monitor','ejecutivo','am_com'],i:'🏆',l:'Top 20 Grupo Empresarial',         a:"rdNavOpen('top20')",                                  pg:null,               b:['monitor','admin'], eo:true},
-  {k:'top3',     ps:['monitor','ejecutivo','am_com'],i:'⭐',l:'Top 3 del Día',                    a:"rdNavOpen('top3dia')",                                pg:null,               b:['monitor','admin'], eo:true},
+  {k:'sem',      ps:['monitor','ejecutivo','am_com','estudio'],i:'🏅',l:'Modelo de la Semana',              a:"rdNavOpen('semana')",                                 pg:null,               b:['monitor','admin'], eo:true},
+  {k:'top20',    ps:['monitor','ejecutivo','am_com','estudio'],i:'🏆',l:'Top 20 Grupo Empresarial',         a:"rdNavOpen('top20')",                                  pg:null,               b:['monitor','admin'], eo:true},
+  {k:'top3',     ps:['monitor','ejecutivo','am_com','estudio'],i:'⭐',l:'Top 3 del Día',                    a:"rdNavOpen('top3dia')",                                pg:null,               b:['monitor','admin'], eo:true},
   {k:'concursos',ps:['monitor','ejecutivo','am_com'],i:'🏆',l:'Concursos Fornax',                 a:"goPage('monitor-concurso');monCncInit()",             pg:'monitor-concurso', b:['monitor','admin'], eo:true},
   {k:'mon_bd',   ps:['monitor'],           i:'🗄️', l:'Mi Base de Datos',                 a:"miBdPanelAbrir('monitor')",                           pg:null,               b:['monitor']},
   {k:'gestcom',  ps:['monitor','ejecutivo'],i:'💼',l:'Gestión Comercial',                a:"goPage('gestion-comercial');gcInit()",                pg:'gestion-comercial',b:['monitor','ejecutivo']},
@@ -63650,6 +63698,7 @@ var _ACC_SECC = [
   {k:'adm_mult', ps:['admin','am_com'],             i:'⚠️', l:'Multas (administración)',          a:"goPage('admin-multas');multasAdminInit()",            pg:'admin-multas',     b:['admin']},
   {k:'adm_crm',  ps:['admin','am_com'],             i:'🎯', l:'CRM · Clientes Potenciales',       a:"goPage('crm');gcCrmInit()",                           pg:'crm',              b:['admin']},
   {k:'adm_hor',  ps:['admin','am_th'],             i:'📅', l:'Horarios Modelos',                 a:"goPage('horarios')",                                  pg:'horarios',         b:['admin']},
+  {k:'asist',    ps:['admin','am_th','monitor','ejecutivo'], i:'🕒', l:'Control de Asistencia', a:"goPage('asistencia-horarios');asisInit()", pg:'asistencia-horarios', b:['admin','monitor'], d:'Horarios programados frente a la asistencia real (horas de conexión y facturación), con excusas y alertas.'},
   {k:'adm_rep',  ps:['admin','am_rep'],             i:'📊', l:'Central de Reportes',              a:"goPage('reportes-central');rptInit()",                pg:'reportes-central', b:['admin']},
   /* Menú propio del Administrador: lo que ve por su rol; se puede retirar opción por opción */
   {k:'am_prest', ps:['am_th'], i:'💰', l:'Adelantos', a:"goPage('prestamos')", pg:'prestamos', b:['admin']},
@@ -63676,10 +63725,10 @@ var _ACC_SECC = [
   {k:'mod_col',  ps:['modelo'], s:1, i:'🧾', l:'Mis colillas y pagos',      a:"pxAbrir('col')",  pg:'portal-ext', b:[], d:'Sus colillas e historial de pagos (solo lectura).'},
   {k:'mod_sol',  ps:['modelo'], i:'📨', l:'Solicitudes y horarios',        a:"pxAbrir('sol')",  pg:'portal-ext', b:['modelo'], d:'Ve su horario y envía solicitudes al equipo (llegan al Gestor de Solicitudes).'},
   /* Estudios aliados — ven solo su estudio y sus modelos */
-  {k:'est_perf', ps:['estudio'], fijo:true, i:'🏢', l:'Perfil del estudio',           a:"pxAbrir('perf')", pg:'portal-ext', b:['estudio'], d:'Ve y edita contacto y datos del manager. No ve ni cambia plan de monetización ni datos de pago.'},
-  {k:'est_est',  ps:['estudio'], i:'📈', l:'Estadísticas del estudio',     a:"pxAbrir('est')",  pg:'portal-ext', b:['estudio'], d:'Facturación de los modelos de su estudio (solo lectura).'},
-  {k:'est_mods', ps:['estudio'], i:'👥', l:'Mis modelos',                  a:"pxAbrir('mods')", pg:'portal-ext', b:['estudio'], d:'Lista de modelos del estudio; puede ver y editar sus datos personales (nunca eliminar).'},
-  {k:'est_col',  ps:['estudio'], s:1, i:'🧾', l:'Colillas y pagos del estudio', a:"pxAbrir('col')", pg:'portal-ext', b:[], d:'Liquidaciones y pagos del estudio (solo lectura).'},
+  {k:'est_perf', ps:['estudio'], fijo:true, i:'🏢', l:'Mi perfil',           a:"pxAbrir('perf')", pg:'portal-ext', b:['estudio'], d:'Perfil 360 de su estudio, igual al del superadmin (sin pestañas internas). Puede editar su información.'},
+  {k:'est_est',  ps:['estudio'], i:'📈', l:'Mis estadísticas',     a:"pxAbrir('est')",  pg:'portal-ext', b:['estudio'], d:'Facturación de los modelos de su estudio (solo lectura).'},
+  {k:'est_mods', ps:['estudio'], i:'🗄️', l:'Mi base de datos',                  a:"pxAbrir('mods')", pg:'portal-ext', b:['estudio'], d:'Base de datos de los modelos del estudio; puede ver el 360 de cada modelo y editar sus datos personales y plataformas (nunca eliminar).'},
+  {k:'est_col',  ps:['estudio'], s:1, i:'🧾', l:'Colillas de pago', a:"pxAbrir('col')", pg:'portal-ext', b:[], d:'Liquidaciones y pagos del estudio (solo lectura).'},
   /* Finanzas (sensible) */
   {k:'fin_ige',  ps:['finanzas','am_fin'], s:1,     i:'📊', l:'Gestión Financiera Grupo Empresarial', a:"goPage('ige2')",                                  pg:'ige2',             b:['admin']},
   {k:'fin_liqe', ps:['finanzas','am_fin'], s:1,     i:'💼', l:'Liquidación de Ejecutivos',        a:"goPage('liqs-ejecutivos')",                           pg:'liqs-ejecutivos',  b:['admin']},
@@ -63774,6 +63823,7 @@ function _jdSeccionesAplicar(){
   var u = (typeof _jdCurrentUser!=='undefined') ? _jdCurrentUser : null;
   if(!u) return;
   window._accCtxNombre = u.nombre || u.name || '';
+  try{ if(!window._asisIniciado){ window._asisIniciado=1; setTimeout(function(){ try{ asisAlertaInicial(); }catch(_aa){} }, 7000); } }catch(_ai0){}
   /* Restricción histórica: Erika Noguera NO tiene acceso a Concursos Fornax (antes solo se validaba por un correo fijo;
      ahora también por nombre, para que no dependa del correo con el que inicie sesión) */
   try{
@@ -63791,7 +63841,12 @@ function _jdSeccionesAplicar(){
   _ACC_SECC.forEach(function(sec){
     if(_esPortalExt){
       /* Portal de modelo / estudio: su menú completo son las secciones que le corresponden (base + asignadas - retiradas) */
-      if(sec.ps.indexOf(rol)!==-1 && _accTiene(sec, rol, _accPerms(u))){ extras.push(sec); if(sec.pg) window._jdExtraPages[sec.pg] = 1; }
+      if(sec.ps.indexOf(rol)!==-1 && _accTiene(sec, rol, _accPerms(u))){
+        extras.push(sec);
+        /* Modelo de la Semana / Top 20 / Top 3 abren dentro de «Reportes de Desempeño»: se habilita solo esa página */
+        var _pgx = sec.pg || (['sem','top20','top3'].indexOf(sec.k)!==-1 ? 'reportes-desempeno' : null);
+        if(_pgx) window._jdExtraPages[_pgx] = 1;
+      }
       return;
     }
     if(sec.fijo) return;   /* Mi perfil: siempre visible para todos; no se asigna ni se retira */
@@ -63840,6 +63895,7 @@ function _jdSeccionesAplicar(){
     }
   });
   if(!document.getElementById('am-quitada-css')){ var _stq=document.createElement('style'); _stq.id='am-quitada-css'; _stq.textContent='#sidebar .am-quitada{display:none!important}'; document.head.appendChild(_stq); }
+  if(rol==='estudio') window._jdExtraPages['perfil-360'] = 1;   /* el estudio ve el 360 de su estudio y de sus modelos */
   if(_esPortalExt && extras.length && !_jdPortalDirecto(u)){
     extras.unshift({i:'🔗', l:'Mi vinculación', a:"goPage('vinculacion-perfil')", pg:'vinculacion-perfil'});
     window._jdExtraPages['vinculacion-perfil'] = 1;
@@ -63852,9 +63908,23 @@ function _jdSeccionesAplicar(){
       if(rol==='monitor' && mg && mg.parentNode===navEl){ if(cont.previousElementSibling!==mg) navEl.insertBefore(cont, mg.nextSibling); }
       else if(cont.parentNode!==navEl) navEl.appendChild(cont);
     }
-    var h = '<div class="nav-group-hdr" style="display:block;cursor:default;opacity:.8"><span>'+(_esPortalExt?'MI PORTAL':'SECCIONES ASIGNADAS')+'</span></div>';
+    var h = '<div class="nav-group-hdr" style="display:block;cursor:default;opacity:.8"><span>'+(rol==='estudio'?'MI ESTUDIO':(_esPortalExt?'MI PORTAL':'SECCIONES ASIGNADAS'))+'</span></div>';
     cont.innerHTML = h;
+    /* Estudio: menú ordenado por secciones (Mi estudio · Rankings · Finanzas) */
+    var _grpEst = {sem:'RANKINGS', top20:'RANKINGS', top3:'RANKINGS', est_col:'FINANZAS'}, _ordGrp = ['MI ESTUDIO','RANKINGS','FINANZAS'], _grpAct = 'MI ESTUDIO';
+    if(rol==='estudio'){
+      extras = extras.map(function(x,i){ return {x:x,i:i,g:_ordGrp.indexOf(_grpEst[x.k]||'MI ESTUDIO')}; })
+        .sort(function(a,b){ return a.g-b.g || a.i-b.i; }).map(function(o){ return o.x; });
+    }
     extras.forEach(function(sec){
+      if(rol==='estudio'){
+        var _g = _grpEst[sec.k] || 'MI ESTUDIO';
+        if(_g !== _grpAct){
+          _grpAct = _g;
+          var _gh = document.createElement('div'); _gh.className = 'nav-group-hdr'; _gh.style.cssText = 'display:block;cursor:default;opacity:.8'; _gh.innerHTML = '<span>'+_g+'</span>';
+          cont.appendChild(_gh);
+        }
+      }
       var d = document.createElement('div');
       d.className = 'nav-item nav-sub';
       d.setAttribute('onclick', sec.a);
@@ -65448,6 +65518,7 @@ function goPage(id, tabParam) {
   if(id==='informe-ge') igeRender();
   if(id==='ige2') { ige2Render(!!tabParam); if(tabParam) gf2SwitchTab(tabParam); }
   if(id==='horarios') renderHorarios();
+  if(id==='asistencia-horarios'){ try{ asisInit(); }catch(_ai){ console.warn(_ai); } }
   if(id==='horarios-admin') renderHorariosAdmin();
   if(id==='perfil-modelo-completo') renderPerfilCompleto();
   if(id==='perfiles') renderPerfiles();
@@ -69100,7 +69171,8 @@ function _mibdMonRender(){
   var E = _mibdEsc, d = _mibdMon;
   var qEl = document.getElementById(_mibdQid());
   var q = _mibdNorm(qEl ? qEl.value : '');
-  var esF = d.vista === 'fornax';
+  var esE = d.modo === 'estudio';
+  var esF = !esE && d.vista === 'fornax';
   var fuente = esF ? d.todos : d.modelos;
   var filtroSel = esF ? d.filtroF : d.filtro;
   var act = fuente.filter(function(m){ return m.estado==='Activo'; });
@@ -69110,6 +69182,7 @@ function _mibdMonRender(){
   var reTotal = act.reduce(function(a,m){ return a + (m.re||0); }, 0);
   var parejas = fuente.filter(function(m){ return m.pareja; }).length;
   var sinMon = d.todos.filter(function(m){ return !m.monitor; }).length;
+  var platsUn = (function(){ var u = {}; fuente.forEach(function(m){ String(m.paginas||'').split(/\s*,\s*/).filter(Boolean).forEach(function(x){ u[x]=1; }); }); return Object.keys(u).length; })();
 
   var kpi = function(ico, val, label, color, sub){
     return '<div class="mibd-kpi" style="--k:'+color+'"><div class="mibd-kpi-ico">'+ico+'</div><div><div class="mibd-kpi-v">'+val+(sub?'<small>'+sub+'</small>':'')+'</div><div class="mibd-kpi-l">'+label+'</div></div></div>';
@@ -69119,17 +69192,17 @@ function _mibdMonRender(){
 
   var h = '<div class="mibd">';
   h += '<div class="mibd-bar"><input id="'+_mibdQid()+'" class="mibd-search" type="text" value="'+E(qEl?qEl.value:'')+'" placeholder="🔍 Buscar modelo…" oninput="_mibdMonRender()">'
-     + '<button class="mibd-refresh" onclick="_empLoadMiBDMonitor()">🔄 Actualizar</button></div>';
-  h = h.replace('<div class="mibd">', '<div class="mibd"><div class="mibd-vistas">'
+     + '<button class="mibd-refresh" onclick="'+(esE?'_pxModsCargar()':'_empLoadMiBDMonitor()')+'">🔄 Actualizar</button></div>';
+  if(!esE) h = h.replace('<div class="mibd">', '<div class="mibd"><div class="mibd-vistas">'
      + '<button class="mibd-vista'+(!esF?' on':'')+'" onclick="_mibdMonSetVista(\'mios\')">🛰️ Mis modelos<span class="n">'+d.modelos.length+'</span></button>'
      + '<button class="mibd-vista'+(esF?' on':'')+'" onclick="_mibdMonSetVista(\'fornax\')">🏢 Base de datos de Fornax Studios<span class="n">'+d.todos.length+'</span></button>'
      + '</div>');
   h += '<div class="mibd-kpis">'
-     +   kpi(esF?'🏢':'🛰️', fuente.length, esF?'Modelos en Fornax Studios':'Modelos asignados', '#0050A0')
+     +   kpi(esF||esE?'🏢':'🛰️', fuente.length, esE?'Modelos de mi estudio':(esF?'Modelos en Fornax Studios':'Modelos asignados'), '#0050A0')
      +   kpi('✅', act.length, 'Modelos activos', '#007A50', fuente.length ? 'de '+fuente.length : '')
      +   kpi('⏸️', ina.length, 'Modelos inactivos', '#5B7691')
      +   kpi('👥', parejas, 'Perfiles de pareja', '#7A4068')
-     +   (esF ? kpi('🧭', sinMon, 'Sin monitor asignado', '#C55A11') : kpi('⭐', _mibdMonFmt(reTotal), 'Reto Estrella activos (cr.)', '#BF8F00'))
+     +   (esF ? kpi('🧭', sinMon, 'Sin monitor asignado', '#C55A11') : (esE ? kpi('🌐', platsUn, 'Plataformas en uso', '#BF8F00') : kpi('⭐', _mibdMonFmt(reTotal), 'Reto Estrella activos (cr.)', '#BF8F00')))
      + '</div>';
 
   var pills = [ {k:'Activo',t:'✅ Activos',n:act.length}, {k:'Inactivo',t:'⏸️ Inactivos',n:ina.length}, {k:'Todos',t:'📋 Todos',n:fuente.length} ];
@@ -69137,34 +69210,35 @@ function _mibdMonRender(){
   h += '<div class="mibd-card"><div class="mibd-tabs">'
      + pills.map(function(x){ return '<button class="mibd-tab'+(x.k===filtroSel?' on':'')+'" onclick="'+fnPill+'(\''+x.k+'\')">'+x.t+'<span class="n">'+x.n+'</span></button>'; }).join('')
      + '</div>'
-     + '<div class="mibd-desc">'+(esF ? 'Base de datos completa de Fornax Studios. Puedes ver y editar cualquier modelo para realizar gestiones; no es posible eliminar modelos.' : 'Modelos de Fornax Studios que tienen asignado a este monitor. Se toman de la base de datos de Fornax Studios.')+'</div>';
+     + '<div class="mibd-desc">'+(esE ? 'Base de datos de los modelos de tu estudio. Puedes ver el perfil 360 de cada modelo y editar sus datos personales y plataformas; no es posible eliminar modelos.' : esF ? 'Base de datos completa de Fornax Studios. Puedes ver y editar cualquier modelo para realizar gestiones; no es posible eliminar modelos.' : 'Modelos de Fornax Studios que tienen asignado a este monitor. Se toman de la base de datos de Fornax Studios.')+'</div>';
   if(!fuente.length){
-    h += '<div class="mibd-empty">Aún no hay modelos de Fornax Studios asignados a este monitor.<br>Se asignan desde Base de datos corporativa → Fornax Studios → Editar modelo → Monitor.</div>';
+    h += esE ? '<div class="mibd-empty">Aún no hay modelos vinculados a tu estudio.<br>Cuando el equipo directivo los vincule aparecerán aquí.</div>' : '<div class="mibd-empty">Aún no hay modelos de Fornax Studios asignados a este monitor.<br>Se asignan desde Base de datos corporativa → Fornax Studios → Editar modelo → Monitor.</div>';
   } else if(!lista.length){
     h += '<div class="mibd-empty">Sin modelos para el filtro o la búsqueda seleccionados.</div>';
   } else {
     var acc = function(m){
+      if(esE) return '<td class="c"><div class="mibd-acts"><button class="mibd-act" title="Ver perfil" onclick="pxAbrir360(\''+String(m.id).replace(/'/g,"\\'")+'\',\'modelo\')">👁 Ver 360</button><button class="mibd-act pri" title="Editar datos" onclick="pxEditarModelo('+m.idx+')">✏️ Editar</button></div></td>';
       var ie = String(m.id).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       var ed = m.pareja ? "parejaAbrirEditar('"+ie+"')" : "bdGrpEditarModelo('"+ie+"','Fornax')";
       return '<td class="c"><div class="mibd-acts"><button class="mibd-act" title="Ver perfil" onclick="abrirPerfilModelo(\''+ie+'\')">👁 Ver</button>'
            + '<button class="mibd-act pri" title="Editar modelo" onclick="'+E(ed)+'">✏️ Editar</button></div></td>';
     };
     h += '<div class="mibd-scroll" style="margin-top:12px"><table class="mibd-tbl"><colgroup>'
-       + (esF ? '<col style="width:18%"><col style="width:9%"><col style="width:17%"><col style="width:9%"><col style="width:7%"><col style="width:11%"><col style="width:11%"><col style="width:18%">'
+       + (esE ? '<col style="width:32%"><col style="width:14%"><col style="width:32%"><col style="width:22%">' : esF ? '<col style="width:18%"><col style="width:9%"><col style="width:17%"><col style="width:9%"><col style="width:7%"><col style="width:11%"><col style="width:11%"><col style="width:18%">'
               : '<col style="width:24%"><col style="width:10%"><col style="width:11%"><col style="width:9%"><col style="width:13%"><col style="width:20%"><col style="width:13%">')
-       + '</colgroup><thead><tr><th>Modelo</th><th class="c">Tipo</th>'+(esF?'<th>Monitor</th>':'')+'<th class="c">Estado</th><th class="c">% Mon.</th><th class="c">Reto Estrella</th><th>Plataformas</th><th class="c">Acciones</th></tr></thead><tbody>'
+       + '</colgroup><thead><tr><th>Modelo</th>'+(esE?'':'<th class="c">Tipo</th>')+(esF?'<th>Monitor</th>':'')+'<th class="c">Estado</th>'+(esE?'':'<th class="c">% Mon.</th><th class="c">Reto Estrella</th>')+'<th>Plataformas</th><th class="c">Acciones</th></tr></thead><tbody>'
        + lista.map(function(m){
            var tcls = m.pareja ? 'purple' : (m.tipo==='Satélite' ? 'teal' : 'blue');
            return '<tr'+(esF && m.miModelo ? ' class="mibd-mio"' : '')+'><td><div class="mibd-nm" title="'+E(m.nombre)+'">'+E(m.nombre)+'</div>'+(m.real?'<div class="mibd-sub" title="'+E(m.real)+'">'+E(m.real)+'</div>':'')+'</td>'
-                + '<td class="c"><span class="mibd-pill '+tcls+'">'+(m.pareja?'👥 ':'')+E(m.tipo)+'</span></td>'
+                + (esE ? '' : '<td class="c"><span class="mibd-pill '+tcls+'">'+(m.pareja?'👥 ':'')+E(m.tipo)+'</span></td>')
                 + (esF ? '<td style="white-space:normal;line-height:1.3">'+(m.monitor ? '<div class="mibd-nm" style="white-space:normal" title="'+E(m.monitor)+'">'+E(m.monitor)+'</div>'+(m.miModelo?'<div class="mibd-sub">Mi modelo</div>':'') : '<span class="mibd-sub">Sin monitor</span>')+'</td>' : '')
-                + '<td class="c">'+estPill(m.estado)+'</td><td class="c"><span class="mibd-pct">'+E(m.pct)+'</span></td>'
-                + '<td class="c"><span class="mibd-pct">'+(m.re? _mibdMonFmt(m.re)+' cr.' : '—')+'</span></td><td>'+chips(m.paginas)+'</td>'+acc(m)+'</tr>';
+                + '<td class="c">'+estPill(m.estado)+'</td>'+(esE ? '' : '<td class="c"><span class="mibd-pct">'+E(m.pct)+'</span></td>'
+                + '<td class="c"><span class="mibd-pct">'+(m.re? _mibdMonFmt(m.re)+' cr.' : '—')+'</span></td>')+'<td>'+chips(m.paginas)+'</td>'+acc(m)+'</tr>';
          }).join('')
        + '</tbody></table></div>';
   }
   h += '</div>';
-  h += '<div class="mibd-foot">Fuente: '+E(d.origen)+' · '+d.total+' modelo(s) en Fornax Studios · se actualiza cada vez que se abre esta pestaña.</div></div>';
+  h += '<div class="mibd-foot">Fuente: '+E(d.origen)+' · '+d.total+(esE ? ' modelo(s) en tu estudio · se actualiza cada vez que se abre esta sección.' : ' modelo(s) en Fornax Studios · se actualiza cada vez que se abre esta pestaña.')+'</div></div>';
 
   var hadFocus = qEl && document.activeElement === qEl;
   var pos = hadFocus ? qEl.selectionStart : 0;
@@ -80360,6 +80434,627 @@ function exportModelos(){
 // ============================================================
 // HORARIOS — Modelo por franja: un registro = un modelo+hab+día+hora
 // ============================================================
+/* ============================================================
+   CONTROL DE ASISTENCIA DE HORARIOS — programado vs. real
+   Asistió = horas de conexión o facturación ese día (decisión de Daniel).
+   Tablas: asistencia_horarios, excusas_asistencia (nuevas). Solo LEE horarios, horas_conexion y facturacion_diaria.
+   ============================================================ */
+var ASIS_UMBRAL = 0.5;
+var ASIS_MOTIVOS = [
+  ['salud','Salud / incapacidad'], ['calamidad','Calamidad familiar'], ['tecnico','Problema técnico o de internet'],
+  ['transporte','Transporte / desplazamiento'], ['permiso_previo','Permiso previo autorizado'], ['sin_aviso','Sin aviso'], ['otro','Otro']
+];
+var ASIS_EST = {
+  asistio:{l:'Asistió', i:'✅', c:'#1E7145', bg:'rgba(30,113,69,.13)'},
+  parcial:{l:'Parcial', i:'🟠', c:'#C55A11', bg:'rgba(197,90,17,.13)'},
+  no_asistio:{l:'No asistió', i:'❌', c:'#C00000', bg:'rgba(192,0,0,.11)'},
+  justificada:{l:'Justificada', i:'📝', c:'#2E5FA3', bg:'rgba(46,95,163,.13)'},
+  sin_dato:{l:'Sin dato', i:'⏳', c:'#6B7A99', bg:'rgba(107,122,153,.10)'}
+};
+var ASIS = { off:0, mon:'', est:'', datos:null, ayer:null, reinc:null, reincT:0, seq:0, badge:0 };
+
+function _asisEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function _asisNorm(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/_/g,' ').replace(/\s+/g,' ').trim(); }
+function _asisHoy(){ return new Date(Date.now()-5*3600000).toISOString().slice(0,10); }   /* fecha de Colombia (UTC-5) */
+function _asisSumDias(f,n){ var d=new Date(f+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
+function _asisLunes(f){ var d=new Date(f+'T00:00:00Z'), w=d.getUTCDay(); d.setUTCDate(d.getUTCDate()+(w===0?-6:1-w)); return d.toISOString().slice(0,10); }
+function _asisRol(){ try{ return _accRol((_jdCurrentUser&&_jdCurrentUser.rol)||''); }catch(e){ return ''; } }
+function _asisEsMonitor(){ return _asisRol()==='monitor'; }
+function _asisPuedeAprobar(){ return ['super_admin','gerencia','admin','monitor'].indexOf(_asisRol())!==-1; }
+function _asisFmtH(h){ return (Math.round((h||0)*100)/100).toString().replace('.',','); }   /* 2 decimales, igual que Estadísticas (6,48) */
+function _asisFmtN(n){ return Number(n||0).toLocaleString('es-CO'); }
+function _asisFechaLbl(f){ try{ var d=new Date(f+'T00:00:00Z'); return d.toLocaleDateString('es-CO',{weekday:'short',day:'2-digit',month:'short',timeZone:'UTC'}); }catch(e){ return f; } }
+function _asisProg(desde,hasta){ var a=horToMin(desde), b=horToMin(hasta), m=b-a; if(m<=0) m+=1440; return m/60; }
+async function _asisTraer(qfn){
+  var PAGE=1000, off=0, out=[];
+  while(true){
+    var r = await qfn().range(off, off+PAGE-1);
+    if(r.error) throw r.error;
+    var d = r.data||[]; out = out.concat(d);
+    if(d.length<PAGE || off>60000) break;
+    off += PAGE;
+  }
+  return out;
+}
+
+/* ───────── Documentos privados: enlaces temporales firmados ─────────
+   Las carpetas de almacenamiento listadas abajo son PRIVADAS. Los archivos se guardaron con enlaces públicos
+   (…/object/public/<carpeta>/<ruta>); aquí cada enlace de esas carpetas se cambia, al mostrarlo, por un enlace
+   temporal firmado (1 hora). Si la firma falla (p. ej. la carpeta aún es pública) se deja el enlace original. */
+window.JD_BUCKETS_PRIVADOS = ['Documentos','empleados-docs','jd-soportes'];
+(function(){
+  if(window._jdSigner) return;
+  var PUB='/storage/v1/object/public/', TTL=3600, cache={}, pend={}, cola={}, timer=null;
+  var PIX='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  function parse(u){
+    if(typeof u!=='string') return null;
+    var i=u.indexOf(PUB); if(i<0 || !/^https?:\/\//i.test(u)) return null;
+    var rest=u.slice(i+PUB.length).split('?')[0].split('#')[0], j=rest.indexOf('/'); if(j<0) return null;
+    var b; try{ b=decodeURIComponent(rest.slice(0,j)); }catch(e){ return null; }
+    if(window.JD_BUCKETS_PRIVADOS.indexOf(b)<0) return null;
+    var p; try{ p=decodeURIComponent(rest.slice(j+1)); }catch(e){ return null; }
+    return {b:b, p:p, base:u.slice(0,i)};
+  }
+  function flush(){
+    timer=null; var c=cola; cola={};
+    Object.keys(c).forEach(function(b){
+      var items=c[b], paths=items.map(function(x){ return x.p; });
+      var db=(typeof _supaDb!=='undefined')?_supaDb:null;
+      var fin=function(it,url){ cache[it.k]={url:url, exp:Date.now()+(TTL-300)*1000}; it.res(url||it.orig); };
+      if(!db||!db.storage){ items.forEach(function(it){ it.res(it.orig); }); return; }
+      var st=db.storage.from(b);
+      var uno=function(){ items.forEach(function(it){ st.createSignedUrl(it.p,TTL).then(function(r){ fin(it, r&&r.data&&r.data.signedUrl||null); }, function(){ it.res(it.orig); }); }); };
+      try{
+        st.createSignedUrls(paths,TTL).then(function(r){
+          if(!r||r.error||!r.data){ uno(); return; }
+          var m={}; r.data.forEach(function(x){ if(x&&x.signedUrl) m[x.path]=x.signedUrl; });
+          items.forEach(function(it){ fin(it, m[it.p]||null); });
+        }, uno);
+      }catch(e){ uno(); }
+    });
+  }
+  function sign(u){
+    var q=parse(u); if(!q) return Promise.resolve(u);
+    var k=q.b+'|'+q.p, c=cache[k]; if(c && c.exp>Date.now() && c.url) return Promise.resolve(c.url);
+    if(pend[k]) return pend[k];
+    pend[k]=new Promise(function(res){ (cola[q.b]=cola[q.b]||[]).push({k:k,p:q.p,orig:u,res:res}); if(!timer) timer=setTimeout(flush,30); }).then(function(r){ delete pend[k]; return r; });
+    return pend[k];
+  }
+  var SEL='a[href*="'+PUB+'"],img[src*="'+PUB+'"],iframe[src*="'+PUB+'"],embed[src*="'+PUB+'"],source[src*="'+PUB+'"],video[src*="'+PUB+'"],audio[src*="'+PUB+'"],object[data*="'+PUB+'"]';
+  function attrDe(el){ var t=el.tagName; return t==='A'?'href':(t==='OBJECT'?'data':'src'); }
+  function proc(el){
+    if(!el||el.nodeType!==1) return;
+    var a=attrDe(el), u=el.getAttribute&&el.getAttribute(a);
+    if(u && parse(u) && el.getAttribute('data-jd-sig')!==u){
+      el.setAttribute('data-jd-sig',u);
+      sign(u).then(function(s){ if(s!==u && el.getAttribute(a)===u) el.setAttribute(a,s); });
+    }
+    var st=el.getAttribute&&el.getAttribute('style');
+    if(st && st.indexOf(PUB)>=0 && el.getAttribute('data-jd-sigs')!==st){
+      el.setAttribute('data-jd-sigs',st);
+      var m=st.match(/url\((['"]?)([^'")]+)\1\)/g)||[];
+      m.forEach(function(frag){ var uu=frag.replace(/^url\((['"]?)/,'').replace(/(['"]?)\)$/,''); if(!parse(uu)) return;
+        sign(uu).then(function(s){ if(s!==uu){ var cur=el.getAttribute('style')||''; if(cur.indexOf(uu)>=0) el.setAttribute('style',cur.split(uu).join(s)); } }); });
+    }
+  }
+  function escanear(raiz){
+    if(!raiz||raiz.nodeType!==1) return;
+    proc(raiz);
+    try{ raiz.querySelectorAll(SEL+',[style*="'+PUB+'"]').forEach(proc); }catch(e){}
+  }
+  var nuevos=[], tm=null;
+  function lote(){ tm=null; var l=nuevos; nuevos=[]; l.forEach(escanear); }
+  function iniciar(){
+    try{
+      new MutationObserver(function(ms){
+        ms.forEach(function(m){
+          if(m.type==='attributes'){ nuevos.push(m.target); }
+          else m.addedNodes.forEach(function(n){ if(n.nodeType===1) nuevos.push(n); });
+        });
+        if(!tm) tm=setTimeout(lote,40);
+      }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','href']});
+    }catch(e){}
+    escanear(document.documentElement);
+  }
+  /* clic sobre un enlace aún sin firmar: se firma y se abre */
+  document.addEventListener('click',function(e){
+    var a=e.target&&e.target.closest?e.target.closest('a[href]'):null; if(!a) return;
+    var u=a.getAttribute('href'); if(!parse(u)) return;
+    e.preventDefault(); e.stopPropagation();
+    var w=null; if(a.target==='_blank'){ try{ w=window.open('about:blank','_blank'); }catch(x){} }
+    sign(u).then(function(s){ if(w) w.location.href=s; else window.location.href=s; });
+  },true);
+  /* window.open y fetch con enlaces de esas carpetas */
+  var _wo=window.open;
+  window.open=function(u){
+    if(typeof u==='string' && parse(u)){
+      var args=Array.prototype.slice.call(arguments,1), w=_wo.apply(window,['about:blank'].concat(args));
+      sign(u).then(function(s){ if(w) w.location.href=s; });
+      return w;
+    }
+    return _wo.apply(window,arguments);
+  };
+  var _fe=window.fetch;
+  if(_fe) window.fetch=function(inp,init){
+    if(typeof inp==='string' && parse(inp)) return sign(inp).then(function(s){ return _fe.call(window,s,init); });
+    return _fe.apply(window,arguments);
+  };
+  /* imágenes creadas por código (new Image().src = url) */
+  try{
+    var d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+    if(d && d.set) Object.defineProperty(HTMLImageElement.prototype,'src',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){
+      if(typeof v==='string' && parse(v)){ var el=this; d.set.call(el,PIX); sign(v).then(function(s){ d.set.call(el,s); }); } else d.set.call(this,v);
+    }});
+  }catch(e){}
+  window._jdSigner={sign:sign, parse:parse, escanear:escanear};
+  /* No se usa DOMContentLoaded: la aplicación lo intercepta para retrasar su arranque. El observador se engancha a <html>, que ya existe. */
+  iniciar(); setTimeout(function(){ escanear(document.documentElement); },2000);
+})();
+
+/* Cruza lo programado (horarios) con lo real (horas_conexion + facturacion_diaria) */
+async function asisCargar(desde, hasta, solo){   /* solo = id de un modelo: consulta únicamente sus datos (portal del modelo) */
+  var db = (typeof _supaDb!=='undefined') ? _supaDb : null;
+  if(!db) throw new Error('Sin conexión con la base de datos');
+  var hoy = _asisHoy(), sems = [];
+  for(var s=_asisLunes(desde); s<=_asisLunes(hasta); s=_asisSumDias(s,7)) sems.push(s);
+  var hors = await _asisTraer(function(){ var q=db.from('horarios').select('*').in('semana',sems); if(solo) q=q.eq('modelo_id',solo); return q.order('id'); });
+  var slots = [];
+  hors.forEach(function(h){
+    var di = DIAS_SEM.indexOf(h.dia); if(di<0) return;
+    var f = _asisSumDias(String(h.semana).slice(0,10), di); if(f<desde || f>hasta) return;
+    slots.push({hid:String(h.id), mid:String(h.modelo_id||''), nombre:h.modelo_nombre||'', hab:h.habitacion, fecha:f, desde:h.desde, hasta:h.hasta, prog:_asisProg(h.desde,h.hasta)});
+  });
+  /* Datos de los modelos programados (monitor, estado, nombres de facturación) */
+  var ids = []; slots.forEach(function(x){ if(x.mid && ids.indexOf(x.mid)===-1) ids.push(x.mid); });
+  var mods = {};
+  for(var i=0;i<ids.length;i+=150){
+    try{
+      var rm = await db.from('modelos').select('id,nombre,nombre_real,estado,monitor,estudio_id,datos_extra').in('id', ids.slice(i,i+150));
+      (rm.data||[]).forEach(function(m){ var dx=(m.datos_extra&&typeof m.datos_extra==='object')?m.datos_extra:{}; mods[String(m.id)]={id:String(m.id), nombre:m.nombre||dx.nombreAgencia||'', real:m.nombre_real||dx.nombreReal||'', estado:m.estado||dx.estado||'', monitor:String(m.monitor||dx.monitor||'').trim(), estudio:m.estudio_id||''}; });
+    }catch(e){ console.warn('[asis] modelos', e); }
+  }
+  try{ (getModelos()||[]).forEach(function(m){ var k=String(m.id); if(!mods[k] && ids.indexOf(k)!==-1) mods[k]={id:k, nombre:m.nombreAgencia||'', real:m.nombreReal||'', estado:m.estado||'', monitor:String(m.monitor||'').trim(), estudio:m.estudio_id||''}; }); }catch(e){}
+  slots.forEach(function(x){ var m=mods[x.mid]; if(m&&m.nombre) x.nombre=m.nombre; });
+  var nameToIds = {}; ids.forEach(function(id){ var m=mods[id]; if(!m) return; [m.nombre,m.real].forEach(function(n){ var k=_asisNorm(n); if(k){ (nameToIds[k]=nameToIds[k]||[]).push(id); } }); });
+  slots.forEach(function(x){ var k=_asisNorm(x.nombre); if(k){ nameToIds[k]=nameToIds[k]||[]; if(nameToIds[k].indexOf(x.mid)===-1) nameToIds[k].push(x.mid); } });
+
+  /* Horas de conexión */
+  /* Orden estable (fecha + modelo + plataforma): sin él, la paginación puede saltarse o repetir filas y dar conteos distintos entre usuarios */
+  var hq = function(ord){ return function(){ var q=db.from('horas_conexion').select('modelo_id,fecha,plataforma,horas,minutos').gte('fecha',desde).lte('fecha',hasta); if(solo) q=q.eq('modelo_id',solo); q=q.order('fecha').order('modelo_id'); return ord?q.order('plataforma'):q; }; };
+  var horas; try{ horas = await _asisTraer(hq(true)); }catch(e){ horas = await _asisTraer(hq(false)); }
+  /* Facturación (si la columna model_id no existe, se usa el nombre) */
+  var fact = [], diasEx = {};
+  if(solo){
+    /* Portal del modelo: solo su propia facturación (por id o por nombre) y, de los demás, nada más que saber si ese día ya tiene datos cargados */
+    var vars = []; var mm = mods[solo]; var nn = [mm&&mm.nombre, mm&&mm.real].concat(slots.map(function(x){return x.nombre;}));
+    nn.forEach(function(n){ n=String(n||'').trim(); if(!n) return; [n,n.toUpperCase(),n.toLowerCase()].forEach(function(v){ if(vars.indexOf(v)===-1) vars.push(v); }); });
+    try{ var r1 = await db.from('facturacion_diaria').select('fecha,modelo_nombre,valor').gte('fecha',desde).lte('fecha',hasta).eq('model_id',solo); if(!r1.error) fact = fact.concat(r1.data||[]); }catch(e){}
+    if(vars.length){ try{ var r2 = await db.from('facturacion_diaria').select('fecha,modelo_nombre,valor').gte('fecha',desde).lte('fecha',hasta).in('modelo_nombre',vars); if(!r2.error) fact = fact.concat(r2.data||[]); }catch(e){} }
+    var fechas=[]; for(var ff=desde; ff<=hasta && ff<hoy; ff=_asisSumDias(ff,1)) fechas.push(ff);
+    await Promise.all(fechas.map(async function(ff){
+      var h1=0,f1=0;
+      try{ var a1=await db.from('horas_conexion').select('fecha').eq('fecha',ff).limit(1); h1=(a1.data||[]).length; }catch(e){}
+      try{ var a2=await db.from('facturacion_diaria').select('fecha').eq('fecha',ff).limit(1); f1=(a2.data||[]).length; }catch(e){}
+      diasEx[ff]={horas:h1,fact:f1};
+    }));
+  } else {
+    var fq = function(cols, ord){ return function(){ var q=db.from('facturacion_diaria').select(cols).gte('fecha',desde).lte('fecha',hasta).order('fecha').order('modelo_nombre'); return ord?q.order('plataforma'):q; }; };
+    try{ fact = await _asisTraer(fq('fecha,modelo_nombre,model_id,valor',true)); }catch(e){ try{ fact = await _asisTraer(fq('fecha,modelo_nombre,valor',true)); }catch(e2){ fact = await _asisTraer(fq('fecha,modelo_nombre,valor',false)); } }
+  }
+  /* Excusas del período */
+  var exc = [];
+  try{ exc = await _asisTraer(function(){ var q=db.from('excusas_asistencia').select('*').gte('fecha',desde).lte('fecha',hasta); if(solo) q=q.eq('modelo_id',solo); return q.order('created_at'); }); }catch(e){ console.warn('[asis] excusas', e); }
+
+  var dias = {}, hrs = {}, hrsPl = {}, cre = {};
+  var dia = function(f){ return dias[f] || (dias[f]={horas:0, fact:0}); };
+  horas.forEach(function(r){
+    var f=String(r.fecha).slice(0,10), h=(Number(r.horas)||0)+(Number(r.minutos)||0)/60;
+    dia(f).horas++;
+    /* Igual que Estadísticas: por plataforma se toma el valor mayor del día y, entre plataformas, la mayor (el modelo puede estar conectado en varias a la vez; sumarlas duplicaría las horas) */
+    if(h>0){ var k=String(r.modelo_id)+'|'+f, pl=String(r.plataforma||'_'); var hp=hrsPl[k]||(hrsPl[k]={}); if(!hp[pl]||h>hp[pl]) hp[pl]=h; hrs[k]=Math.max(hrs[k]||0,h); }
+  });
+  fact.forEach(function(r){
+    var f=String(r.fecha).slice(0,10), v=Number(r.valor)||0; if(v<=0) return;
+    dia(f).fact++;
+    var tgt = [];
+    if(r.model_id && ids.indexOf(String(r.model_id))!==-1) tgt=[String(r.model_id)];
+    else tgt = nameToIds[_asisNorm(r.modelo_nombre)] || [];
+    tgt.forEach(function(id){ var k=id+'|'+f; cre[k]=(cre[k]||0)+v; });
+  });
+  if(solo) Object.keys(diasEx).forEach(function(f){ var d=dia(f); d.horas=Math.max(d.horas,diasEx[f].horas); d.fact=Math.max(d.fact,diasEx[f].fact); });
+  var excMap = {};
+  exc.forEach(function(e){ var k=String(e.modelo_id)+'|'+String(e.fecha).slice(0,10); var p=excMap[k]; if(!p || p.estado!=='aprobada' || e.estado==='aprobada') excMap[k]=e; });
+
+  var md = {};   /* modelo-día */
+  slots.forEach(function(x){
+    var k=x.mid+'|'+x.fecha, o = md[k] || (md[k]={mid:x.mid, fecha:x.fecha, prog:0, slots:[], hid:x.hid});
+    o.prog += x.prog; o.slots.push(x);
+  });
+  Object.keys(md).forEach(function(k){
+    var o=md[k], d=dias[o.fecha]||{horas:0,fact:0};
+    o.horas = hrs[k]||0; o.cred = cre[k]||0; o.exc = excMap[k]||null;
+    o.cerrado = (o.fecha<hoy) && (d.horas>0 || d.fact>0);
+    if(!o.cerrado) o.estado='sin_dato';
+    else if(o.horas>0 || o.cred>0){ o.estado = (o.horas>0 && o.prog>0 && (o.horas/o.prog)<ASIS_UMBRAL) ? 'parcial' : 'asistio'; }
+    else o.estado = (o.exc && o.exc.estado==='aprobada') ? 'justificada' : 'no_asistio';
+    /* una excusa aprobada también justifica una asistencia parcial */
+    if(o.estado==='parcial' && o.exc && o.exc.estado==='aprobada') o.estado='justificada';
+    o.slots.forEach(function(x){ x.estado=o.estado; });
+  });
+  return {desde:desde, hasta:hasta, slots:slots, md:md, mods:mods, dias:dias, hoy:hoy};
+}
+
+/* Guarda el resultado de los días ya cerrados (para el portal del modelo y el historial) */
+async function asisGuardar(res){
+  var db = (typeof _supaDb!=='undefined') ? _supaDb : null; if(!db || !res) return;
+  var rows = [];
+  res.slots.forEach(function(x){
+    var o = res.md[x.mid+'|'+x.fecha]; if(!o || o.estado==='sin_dato') return;
+    var dd = res.dias[x.fecha]||{horas:0,fact:0};
+    rows.push({id:x.hid+'_'+x.fecha, horario_id:x.hid, modelo_id:x.mid, modelo_nombre:x.nombre, fecha:x.fecha, habitacion:String(x.hab||''), desde:x.desde, hasta:x.hasta,
+      horas_programadas:Math.round(o.prog*100)/100, horas_conexion:Math.round(o.horas*100)/100, creditos:Math.round(o.cred*100)/100, estado:o.estado, excusa_id:o.exc?String(o.exc.id):null, calculado_en:new Date().toISOString()});
+  });
+  ASIS.errGuardar = '';
+  try{ for(var i=0;i<rows.length;i+=300){ var r=await db.from('asistencia_horarios').upsert(rows.slice(i,i+300),{onConflict:'id'}); if(r&&r.error){ console.warn('[asis] guardar', r.error.message); ASIS.errGuardar=r.error.message; break; } } }
+  catch(e){ console.warn('[asis] guardar', e); ASIS.errGuardar=String(e&&e.message||e); }
+  try{ var av=document.getElementById('asis-aviso'); if(av) av.innerHTML = ASIS.errGuardar ? '<div class="card" style="padding:10px 16px;margin-bottom:12px;border-left:4px solid #C00000;font-size:12px;color:#C00000">⚠ No se pudo guardar el historial de asistencia ('+_asisEsc(ASIS.errGuardar)+'). Los modelos no verán su asistencia en su portal hasta resolverlo.</div>' : ''; }catch(_e){}
+}
+
+/* ¿Este modelo-día le corresponde ver a quien tiene la sesión? (monitor: solo sus modelos) */
+function _asisVisible(res, mid){
+  if(!_asisEsMonitor()) return true;
+  var yo = _asisNorm((_jdCurrentUser&&(_jdCurrentUser.nombre||_jdCurrentUser.name))||'');
+  var m = res.mods[mid]; return !!(yo && m && _asisNorm(m.monitor)===yo);
+}
+function _asisResumen(res){
+  var r={total:0, asistio:0, parcial:0, no_asistio:0, justificada:0, sin_dato:0, sinExcusa:0, excPend:0};
+  Object.keys(res.md).forEach(function(k){
+    var o=res.md[k]; if(!_asisVisible(res,o.mid)) return;
+    r.total++; r[o.estado]++;
+    if(o.estado==='no_asistio' && !o.exc) r.sinExcusa++;
+    if(o.exc && o.exc.estado==='pendiente') r.excPend++;
+  });
+  var ev = r.asistio+r.parcial+r.no_asistio+r.justificada;
+  r.pct = ev ? Math.round(((r.asistio+r.parcial)/ev)*1000)/10 : null;
+  return r;
+}
+
+/* ───────── Página «Control de Asistencia» ───────── */
+function _asisPermitido(){
+  var r=_asisRol();
+  if(['super_admin','gerencia','admin','monitor'].indexOf(r)!==-1) return true;
+  return !!(r==='ejecutivo' && window._jdExtraPages && window._jdExtraPages['asistencia-horarios']);   /* ejecutivo: solo si se le asignó */
+}
+function asisInit(){
+  if(!_asisPermitido()){ try{ toast('⛔ No tienes acceso a esta sección','warning'); }catch(e){} try{ goPage('dashboard'); }catch(e){} return; }
+  ASIS.off = 0; asisRender();
+}
+function asisSemana(d){ ASIS.off += d; asisRender(); }
+function asisSetMon(v){ ASIS.mon = v; asisRender(true); }
+function asisSetEst(v){ ASIS.est = v; asisRender(true); }
+function asisRefrescar(){ ASIS.datos = null; ASIS.ayer = null; ASIS.reinc = null; asisRender(); }
+
+function _asisSemKey(){ return horFmtDate(horLunesDeOffset(ASIS.off)); }
+
+async function asisRender(soloFiltro){
+  var host = document.getElementById('asis-malla'); if(!host) return;
+  if(!_asisPermitido()) return;
+  var seq = ++ASIS.seq, sem = _asisSemKey(), hasta = _asisSumDias(sem,6);
+  var lbl = document.getElementById('asis-semana-label'); if(lbl) lbl.textContent = horSemanaLabel(horLunesDeOffset(ASIS.off));
+  try{
+    if(!soloFiltro || !ASIS.datos || ASIS.datos.desde!==sem){
+      host.innerHTML = '<div style="text-align:center;padding:36px;color:var(--muted)">⏳ Cruzando horarios con horas de conexión y facturación…</div>';
+      ASIS.datos = await asisCargar(sem, hasta);
+      if(seq!==ASIS.seq) return;
+      if(_asisRol()!=='modelo' && _asisRol()!=='estudio') asisGuardar(ASIS.datos);
+    }
+    _asisPintar();
+    _asisAyer(seq);
+    _asisReinc(seq);
+  }catch(e){
+    console.warn('[asis] render', e);
+    host.innerHTML = '<div style="padding:24px;color:#C00000">No se pudo calcular la asistencia: '+_asisEsc(e&&e.message||e)+'</div>';
+  }
+}
+
+function _asisPintar(){
+  var res = ASIS.datos; if(!res) return;
+  var puede = _asisPuedeAprobar(), esMon = _asisEsMonitor();
+  /* Selector de monitor (solo Super Admin / Administrativo) */
+  var monitores = []; Object.keys(res.mods).forEach(function(id){ var m=res.mods[id].monitor; if(m && monitores.indexOf(m)===-1) monitores.push(m); });
+  monitores.sort(function(a,b){ return a.localeCompare(b,'es'); });
+  var fm = document.getElementById('asis-filtros');
+  if(fm){
+    var h = '';
+    if(!esMon) h += '<select onchange="asisSetMon(this.value)" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px"><option value="">Todos los monitores</option>'+monitores.map(function(m){ return '<option value="'+_asisEsc(m)+'"'+(ASIS.mon===m?' selected':'')+'>'+_asisEsc(m)+'</option>'; }).join('')+'</select>';
+    [['','Todos'],['no_asistio','❌ No asistió'],['parcial','🟠 Parcial'],['justificada','📝 Justificada'],['asistio','✅ Asistió']].forEach(function(p){
+      var act = ASIS.est===p[0];
+      h += '<button onclick="asisSetEst(\''+p[0]+'\')" style="padding:7px 12px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid '+(act?'#1F3864':'var(--border)')+';background:'+(act?'#1F3864':'#fff')+';color:'+(act?'#fff':'#1F3864')+'">'+p[1]+'</button>';
+    });
+    fm.innerHTML = h;
+  }
+  /* Filtrado */
+  var visibles = function(o){
+    if(!_asisVisible(res,o.mid)) return false;
+    if(ASIS.mon && res.mods[o.mid] && res.mods[o.mid].monitor!==ASIS.mon) return false;
+    return true;
+  };
+  var mdAll = Object.keys(res.md).map(function(k){ return res.md[k]; }).filter(visibles);
+  var tmp = {mods:res.mods, md:{}}; mdAll.forEach(function(o){ tmp.md[o.mid+'|'+o.fecha]=o; });
+  var R = _asisResumen(tmp);
+  var kp = document.getElementById('asis-kpis');
+  if(kp){
+    var card = function(l,v,c,sub){ return '<div class="card" style="text-align:center;padding:14px 10px"><div style="font-size:11px;color:var(--muted);margin-bottom:4px">'+l+'</div><div style="font-size:26px;font-weight:700;color:'+c+'">'+v+'</div>'+(sub?'<div style="font-size:10px;color:var(--muted);margin-top:2px">'+sub+'</div>':'')+'</div>'; };
+    kp.innerHTML = card('📋 Franjas modelo-día', R.total, '#1F3864') + card('✅ Asistieron', R.asistio, '#1E7145') + card('🟠 Parciales', R.parcial, '#C55A11')
+      + card('❌ No asistieron', R.no_asistio, '#C00000', R.sinExcusa ? R.sinExcusa+' sin excusa' : '') + card('📝 Justificadas', R.justificada, '#2E5FA3', R.excPend ? R.excPend+' excusa(s) por revisar' : '')
+      + card('% de asistencia', R.pct==null?'—':String(R.pct).replace('.',',')+' %', R.pct==null?'var(--muted)':(R.pct>=90?'#1E7145':R.pct>=75?'#C55A11':'#C00000'), R.sin_dato ? R.sin_dato+' sin dato aún' : '');
+  }
+  /* Malla modelo × día */
+  var sem = res.desde, dias = []; for(var i=0;i<7;i++) dias.push(_asisSumDias(sem,i));
+  var pm = {}; mdAll.forEach(function(o){ (pm[o.mid]=pm[o.mid]||{}); pm[o.mid][o.fecha]=o; });
+  var mids = Object.keys(pm).filter(function(mid){
+    if(!ASIS.est) return true;
+    return dias.some(function(f){ return pm[mid][f] && pm[mid][f].estado===ASIS.est; });
+  }).sort(function(a,b){ return String((res.mods[a]||{}).nombre||'').localeCompare(String((res.mods[b]||{}).nombre||''),'es',{sensitivity:'base'}); });
+  var host = document.getElementById('asis-malla');
+  if(!mids.length){ host.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">No hay horarios programados'+(ASIS.est?' con ese estado':'')+' en esta semana'+(esMon?' para tus modelos':'')+'.</div>'; }
+  else {
+    var t = '<table style="min-width:900px;border-collapse:collapse;font-size:12px;width:100%"><thead><tr><th style="padding:8px 10px;background:var(--card2);border:1px solid var(--border);text-align:left">Modelo</th>';
+    dias.forEach(function(f,i){
+      var d = res.dias[f]||{horas:0,fact:0}, inc = (f<res.hoy) && (d.horas===0||d.fact===0);
+      var src = f>=res.hoy ? '' : (d.horas||d.fact ? '<div style="font-size:9px;font-weight:600;color:'+(inc?'#C55A11':'#1E7145')+'">'+(d.fact?'Fact ✔':'Fact ✖')+' · '+(d.horas?'Horas ✔':'Horas ✖')+'</div>' : '<div style="font-size:9px;color:var(--muted)">Sin datos cargados</div>');
+      t += '<th style="padding:8px 6px;background:var(--card2);border:1px solid var(--border);text-align:center;min-width:112px">'+DIAS_SHORT[i]+'<br><span style="color:var(--muted);font-weight:400;font-size:10px">'+f.slice(8,10)+'/'+f.slice(5,7)+'</span>'+src+'</th>';
+    });
+    t += '</tr></thead><tbody>';
+    mids.forEach(function(mid){
+      var m = res.mods[mid]||{nombre:'—',monitor:''};
+      t += '<tr><td style="padding:6px 10px;border:1px solid var(--border);background:var(--card2);white-space:nowrap"><div style="font-weight:700">'+_asisEsc(m.nombre||'—')+'</div><div style="font-size:10px;color:var(--muted)">'+_asisEsc(m.monitor||'Sin monitor')+'</div></td>';
+      dias.forEach(function(f){
+        var o = pm[mid][f];
+        if(!o){ t += '<td style="padding:4px;border:1px solid var(--border);text-align:center;color:var(--border)">—</td>'; return; }
+        var E = ASIS_EST[o.estado], turnos = o.slots.map(function(s){ return horFmtTime(s.desde)+'–'+horFmtTime(s.hasta); }).join('<br>');
+        var det = o.estado==='sin_dato' ? '' : '<div style="font-size:10px;color:#1F2937;margin-top:2px">'+_asisFmtH(o.horas)+' h de '+_asisFmtH(o.prog)+' h'+(o.cred>0?' · '+_asisFmtN(Math.round(o.cred))+' cr.':'')+'</div>';
+        var ex = '';
+        var dd = res.dias[f]||{horas:0,fact:0};
+        if(o.estado==='no_asistio' && (!dd.fact || !dd.horas)) ex += '<div style="font-size:9px;font-weight:700;color:#C55A11;margin-top:2px">⚠ Verificar: falta '+(!dd.fact&&!dd.horas?'facturación y horas':!dd.fact?'facturación':'horas de conexión')+' de ese día</div>';
+        if(o.exc){
+          var ec = o.exc.estado==='aprobada'?'#1E7145':o.exc.estado==='rechazada'?'#C00000':'#C55A11';
+          ex = '<div style="font-size:10px;margin-top:3px;color:'+ec+';font-weight:700">Excusa '+o.exc.estado+'</div><div style="font-size:9px;color:#595959">'+_asisEsc((ASIS_MOTIVOS.filter(function(p){return p[0]===o.exc.motivo;})[0]||[0,o.exc.motivo])[1])+'</div>'+_asisExcExtra(o.exc,true);
+          if(puede && o.exc.estado==='pendiente') ex += '<div style="margin-top:3px"><button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px" onclick="asisResolver(\''+_asisEsc(o.exc.id)+'\',\'aprobada\')">✅ Aprobar</button> <button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px" onclick="asisResolver(\''+_asisEsc(o.exc.id)+'\',\'rechazada\')">❌</button></div>';
+        } else if((o.estado==='no_asistio' || o.estado==='parcial') && puede){
+          ex += '<div style="margin-top:3px"><button class="btn btn-ghost btn-sm" style="padding:1px 6px;font-size:10px" onclick="asisExcusa(\''+_asisEsc(mid)+'\',\''+f+'\')">📝 Registrar excusa</button></div>';
+        }
+        t += '<td style="padding:5px 6px;border:1px solid var(--border);background:'+E.bg+';vertical-align:top"><div style="font-size:10px;color:#595959">'+turnos+'</div><div style="font-weight:800;color:'+E.c+';font-size:11px">'+E.i+' '+E.l+'</div>'+det+ex+'</td>';
+      });
+      t += '</tr>';
+    });
+    host.innerHTML = t+'</tbody></table>';
+  }
+  /* Incidencias */
+  var inc = mdAll.filter(function(o){ return o.estado==='no_asistio' || o.estado==='parcial' || o.estado==='justificada' || (o.exc && o.exc.estado==='pendiente'); })
+    .sort(function(a,b){ return a.fecha<b.fecha?1:a.fecha>b.fecha?-1:0; });
+  var il = document.getElementById('asis-incid');
+  if(il){
+    il.innerHTML = !inc.length ? '<div style="text-align:center;padding:22px;color:var(--muted)">Sin novedades de asistencia en esta semana ✅</div>' :
+      '<div class="tbl-wrap"><table><thead><tr><th>Fecha</th><th>Modelo</th><th>Monitor</th><th>Turno</th><th>Estado</th><th>Horas</th><th>Excusa / motivo</th><th></th></tr></thead><tbody>'+inc.map(function(o){
+        var m=res.mods[o.mid]||{}, E=ASIS_EST[o.estado], x=o.exc;
+        var motivo = x ? ((ASIS_MOTIVOS.filter(function(p){return p[0]===x.motivo;})[0]||[0,x.motivo])[1])+(x.detalle?' — '+x.detalle:'')+(x.nota_resolucion?' · Resolución: '+x.nota_resolucion:'') : '<span style="color:#C00000;font-weight:700">Sin excusa registrada</span>';
+        var mExtra = _asisExcExtra(x,false);
+        var acc = '';
+        if(!x && puede && (o.estado==='no_asistio'||o.estado==='parcial')) acc = '<button class="btn btn-secondary btn-sm" onclick="asisExcusa(\''+_asisEsc(o.mid)+'\',\''+o.fecha+'\')">📝 Excusa</button>';
+        else if(x && x.estado==='pendiente' && puede) acc = '<button class="btn btn-secondary btn-sm" onclick="asisResolver(\''+_asisEsc(x.id)+'\',\'aprobada\')">✅ Aprobar</button> <button class="btn btn-ghost btn-sm" onclick="asisResolver(\''+_asisEsc(x.id)+'\',\'rechazada\')">❌ Rechazar</button>';
+        return '<tr><td style="white-space:nowrap">'+_asisFechaLbl(o.fecha)+'</td><td><b>'+_asisEsc(m.nombre||'—')+'</b></td><td>'+_asisEsc(m.monitor||'—')+'</td><td style="white-space:nowrap">'+o.slots.map(function(s){return horFmtTime(s.desde)+'–'+horFmtTime(s.hasta);}).join(', ')+'</td><td><span style="font-weight:800;color:'+E.c+'">'+E.i+' '+E.l+'</span>'+((o.estado==='no_asistio' && res.dias[o.fecha] && (!res.dias[o.fecha].fact || !res.dias[o.fecha].horas))?'<div style="font-size:9px;font-weight:700;color:#C55A11">⚠ Verificar: falta '+(!res.dias[o.fecha].fact?'facturación':'horas')+' cargada</div>':'')+'</td><td style="white-space:nowrap">'+_asisFmtH(o.horas)+' / '+_asisFmtH(o.prog)+' h</td><td style="max-width:340px">'+(typeof motivo==='string'&&motivo.indexOf('<span')===0?motivo:_asisEsc(motivo))+mExtra+(x?' <span style="font-size:10px;color:#6B7A99">('+x.estado+(x.registrada_rol?' · '+_asisEsc(x.registrada_rol):'')+')</span>':'')+'</td><td style="white-space:nowrap">'+acc+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+}
+
+/* Resumen de ayer */
+async function _asisAyer(seq){
+  var box = document.getElementById('asis-ayer'); if(!box) return;
+  try{
+    var ayer = _asisSumDias(_asisHoy(),-1);
+    var base = ASIS.datos;
+    if(base && base.desde<=ayer && base.hasta>=ayer){
+      /* ayer está dentro de la semana que se está viendo: se usan los mismos datos, así no pueden contradecirse */
+      var sub = {mods:base.mods, md:{}, dias:base.dias, hoy:base.hoy, desde:ayer, hasta:ayer};
+      Object.keys(base.md).forEach(function(k){ if(base.md[k].fecha===ayer) sub.md[k]=base.md[k]; });
+      ASIS.ayer = sub;
+    } else if(!ASIS.ayer || ASIS.ayer.desde!==ayer || !ASIS.ayer.slots){ ASIS.ayer = await asisCargar(ayer, ayer); asisGuardar(ASIS.ayer); }
+    if(seq!==ASIS.seq) return;
+    var R = _asisResumen(ASIS.ayer);
+    if(!R.total){ box.innerHTML = '<div class="card" style="padding:12px 18px;margin-bottom:14px;color:var(--muted);font-size:13px">📅 <b>Ayer ('+_asisFechaLbl(ayer)+'):</b> no había horarios programados'+(_asisEsMonitor()?' para tus modelos':'')+'.</div>'; return; }
+    var alerta = R.no_asistio>0;
+    box.innerHTML = '<div class="card" style="padding:14px 18px;margin-bottom:14px;border-left:4px solid '+(alerta?'#C00000':'#1E7145')+'"><div style="font-size:13px;line-height:1.6;color:#1F2937">📅 <b>Resumen de ayer ('+_asisFechaLbl(ayer)+'):</b> se programaron <b>'+R.total+'</b> modelos y '
+      + (R.sin_dato===R.total ? '<b style="color:#C55A11">todavía no hay facturación ni horas cargadas para calcular la asistencia.</b>' :
+        'asistieron <b style="color:#1E7145">'+(R.asistio+R.parcial)+'</b>'+(R.parcial?' (<b>'+R.parcial+'</b> de forma parcial)':'')+', no asistieron <b style="color:#C00000">'+R.no_asistio+'</b>'+(R.justificada?', justificadas <b style="color:#2E5FA3">'+R.justificada+'</b>':'')+(R.no_asistio?' — <b>'+R.sinExcusa+'</b> sin excusa registrada':'')+'.'+(R.no_asistio && ASIS.ayer.dias && ASIS.ayer.dias[ayer] && (!ASIS.ayer.dias[ayer].fact || !ASIS.ayer.dias[ayer].horas) ? ' <b style="color:#C55A11">⚠ Falta '+(!ASIS.ayer.dias[ayer].fact?'facturación':'horas de conexión')+' cargada de ese día: verifica antes de actuar.</b>' : ''))
+      + '</div></div>';
+  }catch(e){ box.innerHTML=''; console.warn('[asis] ayer', e); }
+}
+
+/* Reincidencia: modelos con 2 o más inasistencias sin justificar en 30 días */
+async function _asisReinc(seq){
+  var box = document.getElementById('asis-reinc'); if(!box) return;
+  try{
+    var hoy=_asisHoy();
+    if(!ASIS.reinc || Date.now()-ASIS.reincT>120000){ ASIS.reinc = await asisCargar(_asisSumDias(hoy,-30), _asisSumDias(hoy,-1)); ASIS.reincT=Date.now(); }
+    if(seq!==ASIS.seq) return;
+    var cnt = {};
+    Object.keys(ASIS.reinc.md).forEach(function(k){
+      var o=ASIS.reinc.md[k]; if(o.estado!=='no_asistio' || !_asisVisible(ASIS.reinc,o.mid)) return;
+      var m=ASIS.reinc.mods[o.mid]||{}; if(ASIS.mon && m.monitor!==ASIS.mon) return;
+      (cnt[o.mid]=cnt[o.mid]||[]).push(o.fecha);
+    });
+    var lst = Object.keys(cnt).filter(function(id){ return cnt[id].length>=2; }).sort(function(a,b){ return cnt[b].length-cnt[a].length; });
+    box.innerHTML = !lst.length ? '<div style="text-align:center;padding:22px;color:var(--muted)">Ningún modelo con 2 o más inasistencias sin justificar en los últimos 30 días ✅</div>' :
+      '<div class="tbl-wrap"><table><thead><tr><th>Modelo</th><th>Monitor</th><th style="text-align:right">Inasistencias</th><th>Fechas</th></tr></thead><tbody>'+lst.map(function(id){
+        var m=ASIS.reinc.mods[id]||{}; var fs=cnt[id].sort();
+        return '<tr><td><b>'+_asisEsc(m.nombre||'—')+'</b></td><td>'+_asisEsc(m.monitor||'—')+'</td><td style="text-align:right;font-weight:800;color:#C00000">'+fs.length+'</td><td style="font-size:12px">'+fs.map(function(f){ return _asisFechaLbl(f); }).join(' · ')+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }catch(e){ box.innerHTML='<div style="padding:16px;color:var(--muted)">No se pudo calcular la reincidencia.</div>'; console.warn('[asis] reinc', e); }
+}
+
+/* ───────── Excusas ───────── */
+function _asisModal(html){
+  var o = document.getElementById('asis-modal'); if(o) o.remove();
+  o = document.createElement('div'); o.id='asis-modal';
+  o.style.cssText='position:fixed;inset:0;background:rgba(6,14,32,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  o.innerHTML = '<div style="background:#fff;border-radius:14px;width:100%;max-width:460px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit;color:#1F2937">'+html+'</div>';
+  o.addEventListener('click', function(e){ if(e.target===o) o.remove(); });
+  document.body.appendChild(o);
+}
+function asisCerrarModal(){ var o=document.getElementById('asis-modal'); if(o) o.remove(); }
+
+/* Adjunto (incapacidad / soporte) y quién resolvió la excusa */
+function _asisExcExtra(x, peq){
+  if(!x) return '';
+  var h='', fs = peq?'9px':'11px';
+  if(x.adjunto_url) h += '<div style="font-size:'+fs+';margin-top:2px"><a href="'+_asisEsc(x.adjunto_url)+'" target="_blank" rel="noopener" style="color:#2E5FA3;font-weight:700;text-decoration:underline">📎 Ver adjunto'+(x.adjunto_nombre?' ('+_asisEsc(String(x.adjunto_nombre).slice(0,28))+')':'')+'</a></div>';
+  if(x.estado!=='pendiente' && x.resuelta_por){
+    var f=''; try{ if(x.resuelta_en) f=' · '+new Date(x.resuelta_en).toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'}); }catch(e){}
+    h += '<div style="font-size:'+fs+';margin-top:2px;color:#595959">'+(x.estado==='aprobada'?'✅ Aprobada':'❌ Rechazada')+' por <b>'+_asisEsc(x.resuelta_por)+'</b>'+f+'</div>';
+  }
+  return h;
+}
+function asisExcusa(mid, fecha, nombre){
+  var res = ASIS.datos, m = (res&&res.mods[mid])||{}, nom = nombre || m.nombre || '';
+  var puede = _asisPuedeAprobar();
+  _asisModal('<div style="font-size:16px;font-weight:800;color:#1F3864;margin-bottom:4px">📝 Registrar excusa</div>'
+    +'<div style="font-size:12px;color:#595959;margin-bottom:14px">'+_asisEsc(nom)+' · '+_asisFechaLbl(fecha)+'</div>'
+    +'<label style="font-size:12px;font-weight:700">Motivo</label><select id="asis-ex-motivo" style="width:100%;padding:8px;border:1px solid #CCC;border-radius:8px;margin:4px 0 12px">'+ASIS_MOTIVOS.map(function(p){ return '<option value="'+p[0]+'">'+p[1]+'</option>'; }).join('')+'</select>'
+    +'<label style="font-size:12px;font-weight:700">Detalle</label><textarea id="asis-ex-detalle" rows="4" placeholder="Explica qué pasó (obligatorio)" style="width:100%;padding:8px;border:1px solid #CCC;border-radius:8px;margin:4px 0 12px;resize:vertical"></textarea>'
+    +'<label style="font-size:12px;font-weight:700">📎 Adjuntar incapacidad o soporte <span style="font-weight:400;color:#595959">(opcional · PDF o imagen, máx. 5 MB)</span></label><input type="file" id="asis-ex-file" accept=".pdf,image/*" style="width:100%;padding:6px 0;margin:4px 0 4px;font-size:12px"><div style="font-size:10px;color:#595959;margin-bottom:12px">El archivo podrá verlo tu monitor, el equipo administrativo y tú.</div>'
+    +(puede?'<label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:14px"><input type="checkbox" id="asis-ex-aprob" style="width:auto;margin:0"> Registrar como aprobada de una vez</label>':'<div style="font-size:11px;color:#595959;margin-bottom:14px">Tu monitor revisará la excusa y te avisará si se aprueba.</div>')
+    +'<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-ghost" onclick="asisCerrarModal()">Cancelar</button><button class="btn btn-primary" id="asis-ex-btn" onclick="asisGuardarExcusa(\''+_asisEsc(mid)+'\',\''+fecha+'\',\''+_asisEsc(nom).replace(/\\/g,'')+'\')">Guardar excusa</button></div>');
+}
+async function asisGuardarExcusa(mid, fecha, nombre){
+  var motivo=document.getElementById('asis-ex-motivo').value, det=(document.getElementById('asis-ex-detalle').value||'').trim();
+  if(det.length<5){ toast('Escribe el detalle de la excusa','warning'); return; }
+  var ap = document.getElementById('asis-ex-aprob'), aprob = !!(ap && ap.checked && _asisPuedeAprobar());
+  var u=_jdCurrentUser||{}, btn=document.getElementById('asis-ex-btn'); if(btn){ btn.disabled=true; btn.textContent='Guardando…'; }
+  var id='exc_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  var adjUrl=null, adjNom=null, fi=document.getElementById('asis-ex-file'), fl=fi&&fi.files&&fi.files[0];
+  if(fl){
+    var okT = /^(application\/pdf|image\/)/.test(fl.type||'') || /\.(pdf|png|jpe?g|webp|heic)$/i.test(fl.name||'');
+    if(!okT){ toast('El adjunto debe ser un PDF o una imagen','warning'); if(btn){ btn.disabled=false; btn.textContent='Guardar excusa'; } return; }
+    if(fl.size>5*1024*1024){ toast('El adjunto supera los 5 MB','warning'); if(btn){ btn.disabled=false; btn.textContent='Guardar excusa'; } return; }
+    try{
+      var safe=String(fl.name||'adjunto').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9._-]+/g,'_').slice(-60);
+      var path='asistencia_excusas/'+String(mid)+'/'+id+'_'+safe;
+      var up=await _supaDb.storage.from('Documentos').upload(path, fl, {upsert:false, contentType:fl.type||undefined});
+      if(up&&up.error) throw up.error;
+      var pu=_supaDb.storage.from('Documentos').getPublicUrl(path); adjUrl=(pu&&pu.data&&pu.data.publicUrl)||null; adjNom=fl.name||safe;
+    }catch(ue){ console.warn('[asis] adjunto', ue); toast('No se pudo subir el adjunto: '+(ue&&ue.message||ue)+'. Intenta de nuevo o guarda la excusa sin adjunto.','error'); if(btn){ btn.disabled=false; btn.textContent='Guardar excusa'; } return; }
+  }
+  var row={id:id, asistencia_id:null, adjunto_url:adjUrl, modelo_id:String(mid), modelo_nombre:nombre, fecha:fecha, motivo:motivo, detalle:det, registrada_por:String(u.id||''), registrada_rol:_asisRol(),
+    estado:aprob?'aprobada':'pendiente', resuelta_por:aprob?String(u.nombre||u.id||''):null, resuelta_en:aprob?new Date().toISOString():null};
+  try{
+    var r = await _supaDb.from('excusas_asistencia').insert(row);
+    if(r&&r.error) throw r.error;
+    asisCerrarModal(); toast(aprob?'Excusa registrada y aprobada':'Excusa enviada','success');
+    await _asisSincEstado(mid, fecha, aprob?'justificada':null, id);
+    asisRefrescarVista();
+  }catch(e){ console.warn('[asis] excusa', e); toast('No se pudo guardar la excusa: '+(e&&e.message||e),'error'); if(btn){ btn.disabled=false; btn.textContent='Guardar excusa'; } }
+}
+async function _asisSincEstado(mid, fecha, estado, excusaId){
+  try{ var up={excusa_id:excusaId}; if(estado) up.estado=estado; await _supaDb.from('asistencia_horarios').update(up).eq('modelo_id',String(mid)).eq('fecha',fecha); }catch(e){}
+}
+function asisResolver(excId, nuevo){
+  _asisModal('<div style="font-size:16px;font-weight:800;color:#1F3864;margin-bottom:10px">'+(nuevo==='aprobada'?'✅ Aprobar excusa':'❌ Rechazar excusa')+'</div>'
+    +'<label style="font-size:12px;font-weight:700">Nota'+(nuevo==='rechazada'?' (obligatoria)':' (opcional)')+'</label><textarea id="asis-rs-nota" rows="3" style="width:100%;padding:8px;border:1px solid #CCC;border-radius:8px;margin:4px 0 14px;resize:vertical"></textarea>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-ghost" onclick="asisCerrarModal()">Cancelar</button><button class="btn btn-primary" onclick="asisConfirmarResolver(\''+_asisEsc(excId)+'\',\''+nuevo+'\')">Confirmar</button></div>');
+}
+async function asisConfirmarResolver(excId, nuevo){
+  var nota=(document.getElementById('asis-rs-nota').value||'').trim();
+  if(nuevo==='rechazada' && nota.length<3){ toast('Escribe el motivo del rechazo','warning'); return; }
+  var u=_jdCurrentUser||{};
+  try{
+    var g = await _supaDb.from('excusas_asistencia').select('modelo_id,fecha').eq('id',excId).limit(1);
+    var ex = (g.data||[])[0];
+    var r = await _supaDb.from('excusas_asistencia').update({estado:nuevo, resuelta_por:String(u.nombre||u.id||''), resuelta_en:new Date().toISOString(), nota_resolucion:nota||null}).eq('id',excId);
+    if(r&&r.error) throw r.error;
+    if(ex) await _asisSincEstado(ex.modelo_id, String(ex.fecha).slice(0,10), nuevo==='aprobada'?'justificada':'no_asistio', excId);
+    asisCerrarModal(); toast(nuevo==='aprobada'?'Excusa aprobada':'Excusa rechazada','success');
+    asisRefrescarVista();
+  }catch(e){ console.warn('[asis] resolver', e); toast('No se pudo actualizar la excusa: '+(e&&e.message||e),'error'); }
+}
+function asisRefrescarVista(){
+  ASIS.datos=null; ASIS.ayer=null; ASIS.reinc=null;
+  try{
+    if(currentPage==='asistencia-horarios') asisRender();
+    else if(currentPage==='horarios') renderHorarios();
+    else if(typeof _pxEnt!=='undefined' && _pxEnt && document.getElementById('px-hor')) _pxHorarios(_pxEnt);
+  }catch(e){}
+  asisAlertaInicial(true);
+}
+
+/* ───────── Semáforo en la malla de Horarios (HAB × día) ───────── */
+async function asisPintarMalla(semKey){
+  try{
+    if(_asisRol()==='modelo' || _asisRol()==='estudio') return;
+    var res = await asisCargar(semKey, _asisSumDias(semKey,6));
+    if(currentPage!=='horarios') return;
+    document.querySelectorAll('#hor-malla [data-hid]').forEach(function(el){
+      var f = el.getAttribute('data-fecha'), mid = el.getAttribute('data-mid'), o = res.md[mid+'|'+f]; if(!o) return;
+      var E = ASIS_EST[o.estado];
+      el.style.background = E.bg; el.style.borderLeft = '3px solid '+E.c;
+      var tag = el.querySelector('.asis-tag'); if(!tag){ tag=document.createElement('div'); tag.className='asis-tag'; tag.style.cssText='font-size:9px;font-weight:800'; el.appendChild(tag); }
+      tag.style.color = E.c; tag.textContent = E.i+' '+E.l;
+      el.title = (el.title||'')+' · '+E.l+' ('+_asisFmtH(o.horas)+' h conectada'+(o.cred>0?', '+_asisFmtN(Math.round(o.cred))+' cr.':'')+')';
+    });
+  }catch(e){ console.warn('[asis] malla', e); }
+}
+
+/* ───────── Alertas: al entrar, calcula los últimos 7 días, deja el globito en el menú y avisa una vez al día ───────── */
+async function asisAlertaInicial(silencioso){
+  try{
+    var rol=_asisRol(); if(['super_admin','gerencia','admin','monitor'].indexOf(rol)===-1) return;
+    if(typeof _supaDb==='undefined' || !_supaDb) return;
+    var hoy=_asisHoy(), res = await asisCargar(_asisSumDias(hoy,-7), _asisSumDias(hoy,-1));
+    asisGuardar(res);
+    var R = _asisResumen(res), n = R.sinExcusa + R.excPend; ASIS.badge = n;
+    document.querySelectorAll('#sidebar [onclick*="asistencia-horarios"]').forEach(function(el){
+      var b = el.querySelector('.asis-nav-badge'); if(!b){ b=document.createElement('span'); b.className='asis-nav-badge'; b.style.cssText='margin-left:6px;background:#C00000;color:#fff;border-radius:999px;font-size:10px;font-weight:800;padding:1px 7px'; el.appendChild(b); }
+      b.textContent = n; b.style.display = n ? '' : 'none';
+    });
+    if(silencioso) return;
+    var u=_jdCurrentUser||{}, key='asis_aviso_'+(u.id||'u')+'_'+hoy;
+    var ayer=_asisSumDias(hoy,-1), RA={no_asistio:0,sinExcusa:0,total:0};
+    var tmp={mods:res.mods, md:{}}; Object.keys(res.md).forEach(function(k){ if(res.md[k].fecha===ayer) tmp.md[k]=res.md[k]; });
+    RA=_asisResumen(tmp);
+    if(!localStorage.getItem(key) && (RA.no_asistio>0 || R.excPend>0)){
+      localStorage.setItem(key,'1');
+      toast('📅 '+(RA.no_asistio>0 ? 'Ayer '+RA.no_asistio+' modelo(s) no asistieron a su horario ('+RA.sinExcusa+' sin excusa)' : 'Ayer no hubo inasistencias')+(R.excPend?(RA.no_asistio>0?' · ':' · ')+R.excPend+' excusa(s) por revisar':'')+'. Revisa «Control de Asistencia».','warning');
+    }
+  }catch(e){ console.warn('[asis] alerta', e); }
+}
+
+/* ───────── Portal del modelo: su asistencia y envío de excusas ───────── */
+async function _pxAsistencia(ent, host){
+  host.querySelectorAll('.px-asis-card').forEach(function(n){ n.remove(); });
+  host.insertAdjacentHTML('beforeend','<div class="px-card px-asis-card" style="margin-top:14px;padding:14px 18px;font-size:12px;color:#6B7A99">⏳ Calculando tu asistencia de los últimos 21 días…</div>');
+  var _quitar = function(){ host.querySelectorAll('.px-asis-card').forEach(function(n){ n.remove(); }); };
+  try{
+    var mid = String(ent.row.id), hoy=_asisHoy(), desde=_asisSumDias(hoy,-21);
+    var res = await Promise.race([asisCargar(desde, _asisSumDias(hoy,-1), mid), new Promise(function(_,rej){ setTimeout(function(){ rej(new Error('tardó demasiado en responder')); }, 30000); })]);   /* se calcula al abrir el portal: no depende de que un monitor abra el Control de Asistencia */
+    var porDia = {};
+    Object.keys(res.md).forEach(function(k){ var o=res.md[k]; if(String(o.mid)!==mid || o.estado==='sin_dato') return;
+      porDia[o.fecha]={f:o.fecha, estado:o.estado, prog:o.prog, hrs:o.horas, exc:o.exc, turnos:o.slots.map(function(x){ return horFmtTime(x.desde)+'–'+horFmtTime(x.hasta); })}; });
+    var dias = Object.keys(porDia).sort().reverse();
+    var html = '<div class="px-card px-asis-card" style="overflow-x:auto;margin-top:14px"><div style="padding:10px 18px;font-size:11px;font-weight:800;color:#1F3864;letter-spacing:.6px;text-transform:uppercase;border-bottom:1px solid #E5E7EB">Mi asistencia · últimos 21 días</div>';
+    if(!dias.length){ html += '<div style="padding:18px;color:#6B7A99;font-size:12px">Aún no hay días cerrados con tu horario programado.</div></div>'; }
+    else html += '<table class="px-tbl"><thead><tr><th>Día</th><th>Turno</th><th>Estado</th><th class="c">Horas</th><th>Excusa</th></tr></thead><tbody>'+dias.map(function(f){
+      var o=porDia[f], E=ASIS_EST[o.estado]||ASIS_EST.sin_dato, e=o.exc, cel='—';
+      if(e){ cel = '<b style="color:'+(e.estado==='aprobada'?'#1E7145':e.estado==='rechazada'?'#C00000':'#C55A11')+'">'+e.estado.charAt(0).toUpperCase()+e.estado.slice(1)+'</b>'+(e.nota_resolucion?'<div style="font-size:10px;color:#595959">'+_asisEsc(e.nota_resolucion)+'</div>':'')+_asisExcExtra(e,false); }
+      else if(o.estado==='no_asistio' || o.estado==='parcial') cel = '<button class="btn btn-secondary btn-sm" onclick="asisExcusa(\''+_asisEsc(mid)+'\',\''+f+'\',\''+_asisEsc(ent.row.nombre||'').replace(/\\/g,'')+'\')">📝 Enviar excusa / aclaración</button>';
+      return '<tr><td style="white-space:nowrap"><b>'+_asisFechaLbl(f)+'</b></td><td style="white-space:nowrap">'+_asisEsc(o.turnos.join(', '))+'</td><td><b style="color:'+E.c+'">'+E.i+' '+E.l+'</b></td><td class="c">'+_asisFmtH(o.hrs)+' / '+_asisFmtH(o.prog)+'</td><td>'+cel+'</td></tr>';
+    }).join('')+'</tbody></table><div style="padding:10px 18px;font-size:11px;color:#595959;border-top:1px solid #E5E7EB">Si un día aparece como «No asistió» y sí trabajaste, o tuviste un inconveniente, envía tu excusa o aclaración. Tu monitor la revisa y la aprueba o la rechaza.</div></div>';
+    _quitar(); host.insertAdjacentHTML('beforeend', html);
+  }catch(e){
+    console.warn('[asis] portal', e);
+    _quitar(); host.insertAdjacentHTML('beforeend','<div class="px-card px-asis-card" style="margin-top:14px;padding:14px 18px;font-size:12px;color:#C00000"><b>Mi asistencia:</b> no se pudo cargar ('+_asisEsc(e&&e.message||e)+').</div>');
+  }
+}
+
 function renderHorarios(){
   const lunes = horLunesDeOffset(HOR_SEMANA_OFFSET);
   const semKey = horFmtDate(lunes);
@@ -80403,7 +81098,7 @@ function renderHorarios(){
         const slots=semHors.filter(h=>parseInt(h.habitacion)===hab&&h.dia===dia);
         const llena=slots.length>=3;
         const bg=slots.length>0?(llena?'rgba(231,76,60,.08)':'rgba(82,201,122,.06)'):'';
-        const content=slots.map(s=>`<div style="background:${llena?'rgba(231,76,60,.18)':'rgba(82,201,122,.15)'};border-radius:4px;padding:2px 5px;margin:1px 0;cursor:pointer" title="${s.modeloNombre||''} · ${horFmtTime(s.desde)}-${horFmtTime(s.hasta)}">
+        const content=slots.map(s=>`<div data-hid="${s.id}" data-mid="${s.modeloId}" data-fecha="${(()=>{const f=new Date(lunes);f.setDate(f.getDate()+DIAS_SEM.indexOf(dia));return horFmtDate(f);})()}" style="background:${llena?'rgba(231,76,60,.18)':'rgba(82,201,122,.15)'};border-radius:4px;padding:2px 5px;margin:1px 0;cursor:pointer" title="${s.modeloNombre||''} · ${horFmtTime(s.desde)}-${horFmtTime(s.hasta)}">
           <div style="font-weight:700;font-size:10px;color:${llena?'#e74c3c':'var(--success)'}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px">${horNombre(s)}</div>
           <div style="color:var(--muted);font-size:9px">${horFmtTime(s.desde)}–${horFmtTime(s.hasta)}</div>
         </div>`).join('');
@@ -80413,6 +81108,7 @@ function renderHorarios(){
     }
     t+=`</tbody></table>`;
     mallaEl.innerHTML=t;
+    try{ asisPintarMalla(semKey); }catch(_as){}
   }
 
   // Lista de asignaciones
@@ -111916,7 +112612,54 @@ function migrarEstudioAModelo(id) {
 var _p360Id   = null;
 var _p360Tipo = null; // 'estudio' | 'modelo'
 
+/* Portal del estudio: el 360 es el mismo del superadmin, limitado a su estudio y a sus modelos y sin pestañas internas de Fornax */
+function _p360Portal(){ try{ return _accRol(_jdCurrentUser && _jdCurrentUser.rol)==='estudio'; }catch(_){ return false; } }
+var _P360_PORTAL_OCULTAS = [3,6,8];   /* Histórico, Pendientes, Gestión Diaria */
+function _pxPermitido360(id,tipo){
+  var ent = (typeof _pxEnt!=='undefined') ? _pxEnt : null; if(!ent || !ent.row) return false;
+  var own = String(ent.row.id);
+  if(tipo==='estudio') return String(id)===own;
+  if((_pxMods||[]).some(function(m){ return String(m.row.id)===String(id); })) return true;
+  try{ var r = getModelos().find(function(x){ return String(x.id)===String(id); }); if(r){ var dx = r.datos_extra||{}; return String(r.estudio_id||r.estudioId||dx.estudio_id||'')===own; } }catch(_){}
+  return false;
+}
+/* Quita del 360 lo exclusivo de Fornax (Reto Estrella y monetización) cuando lo ve un estudio */
+function _p360PortalLimpiar(){
+  if(!_p360Portal()) return;
+  var re = /^\s*(reto\s*estrella|% ?\s*mon|porcentaje|plan( de)? monetizaci|monetizaci|modalidad|nivel fornax|plan$)/i;
+  document.querySelectorAll('#page-perfil-360 span,#page-perfil-360 div,#page-perfil-360 label,#page-perfil-360 td,#page-perfil-360 th').forEach(function(el){
+    if(el.children.length) return;
+    var t = (el.textContent||'').trim(); if(!t || t.length>60 || !re.test(t)) return;
+    if(el.tagName==='TH'){ var i = el.cellIndex, tb = el.closest('table'); if(tb){ tb.querySelectorAll('tr').forEach(function(tr){ if(tr.cells[i]) tr.cells[i].style.display='none'; }); } return; }
+    var row = el.parentElement;
+    if(row && row.id!=='p360-info-grid' && row.children.length<=3) row.style.display='none';
+    if(/^\s*plan\s*$/i.test(t) && row && row.parentElement && row.parentElement.id!=='p360-info-grid') row.style.display='none';
+  });
+}
+async function pxAbrir360(id,tipo){
+  var ent = await _pxEntidad(); if(!ent || !ent.row){ try{ toast('No encontramos tu estudio','error'); }catch(_){} return; }
+  try{ await _pxAsegurarLocal(tipo, id); }catch(e){ console.warn('[portal] cache 360', e); }
+  perfil360Abrir(String(id), tipo);
+}
+/* Deja el registro (y solo ese) disponible en el caché local para que el 360 lo dibuje; no sube nada a la nube */
+async function _pxAsegurarLocal(tipo,id){
+  var db = _supaDb, tabla = tipo==='estudio' ? 'estudios' : 'modelos', llave = tipo==='estudio' ? 'jd_estudios' : 'jd_modelos';
+  var r = await db.from(tabla).select('*').eq('id', String(id)).maybeSingle(); var row = r && r.data; if(!row) return;
+  var dx = (row.datos_extra && typeof row.datos_extra==='object') ? row.datos_extra : {}, rec;
+  if(tipo==='estudio') rec = Object.assign({ id:String(row.id), nombreAgencia:row.nombre||String(row.id), nombreReal:row.propietario||'', documento:row.nit||'', estado:row.activo===false?'Inactivo':'Activo' }, dx);
+  else {
+    rec = Object.assign({ id:String(row.id), nombreAgencia:row.nombre||String(row.id), nombreReal:row.nombre_real||'', monitor:row.monitor||'', empresa:row.empresa||'', estado:row.estado||'Activo', paginasVinculadas:row.plataformas||[] }, dx);
+    if(row.empresa) rec.empresa = row.empresa;
+    if(row.estudio_id) rec.estudio_id = String(row.estudio_id);
+  }
+  if(row.foto && !rec.foto) rec.foto = row.foto;
+  var lista = []; try{ lista = JSON.parse(localStorage.getItem(llave)||'[]'); }catch(_){}
+  var i = lista.findIndex(function(x){ return String(x.id)===String(id); });
+  if(i>=0) lista[i] = Object.assign({}, lista[i], rec); else lista.push(rec);
+  localStorage.setItem(llave, JSON.stringify(lista));
+}
 function perfil360Abrir(id, tipo){
+  if(_p360Portal() && !_pxPermitido360(id,tipo||'modelo')){ try{ toast('⛔ Solo puedes ver tu estudio y tus modelos','warning'); }catch(_){} return; }
   _p360Id   = id;
   _p360Tipo = tipo || 'modelo';
   var rec = tipo==='estudio' ? getEstudios().find(x=>x.id===id) : getModelos().find(x=>x.id===id);
@@ -111961,12 +112704,14 @@ function _p360Render(rec){
     tipoBadge.style.background = empresa==='GrupoEmpresarial' ? 'rgba(59,130,246,.15)' : 'rgba(249,115,22,.12)';
     tipoBadge.style.color = empresa==='GrupoEmpresarial' ? '#60a5fa' : '#f97316';
     tipoBadge.style.borderColor = empresa==='GrupoEmpresarial' ? 'rgba(59,130,246,.3)' : 'rgba(249,115,22,.3)';
+    if(_p360Portal()){ tipoBadge.textContent = esEst ? 'ESTUDIO' : 'MODELO'; tipoBadge.style.background='rgba(255,255,255,.12)'; tipoBadge.style.color='rgba(255,255,255,.85)'; tipoBadge.style.borderColor='rgba(255,255,255,.2)'; }
   }
   // Subtipo line WAVE
   var subtipoLine = document.getElementById('p360-subtipo-line');
   if(subtipoLine){
     var emp = rec.empresa||'Fornax';
     subtipoLine.textContent = esEst ? '— E S T U D I O —' : (emp==='GrupoEmpresarial' ? '— G R U P O   J & D —' : '— F O R N A X   S T U D I O S —');
+    if(_p360Portal()) subtipoLine.textContent = esEst ? '— E S T U D I O —' : '— M O D E L O —';
   }
 
   // Badge de estudio en la foto
@@ -111974,6 +112719,7 @@ function _p360Render(rec){
   if(studioBadge){
     var empresa = rec.empresa||'Fornax';
     studioBadge.textContent = esEst ? 'Estudio' : (empresa==='GrupoEmpresarial'?'Grupo J&D':'Fornax Studios');
+    if(_p360Portal()){ var _en=''; try{ _en = (_pxEnt && _pxEnt.row && (_pxEnt.row.nombre||_pxEnt.row.nombre_agencia)) || ''; }catch(_){} studioBadge.textContent = esEst ? 'Estudio' : (_en || 'Mi estudio'); }
   }
 
   // Nombre
@@ -112018,6 +112764,14 @@ function _p360Render(rec){
   if(tabE1) tabE1.style.display = '';
 
   try{ _p360NavActualizar(rec, esEst); }catch(_n){}
+  /* Portal del estudio: sin barra de Base de Datos Corporativa ni pestañas internas */
+  var _portal = _p360Portal();
+  _P360_PORTAL_OCULTAS.forEach(function(n){ var tb = document.getElementById('p360-tab-'+n); if(tb) tb.style.display = _portal ? 'none' : ''; });
+  if(_portal){ var _nw = document.getElementById('p360-nav-wrap'); if(_nw) _nw.style.display = 'none'; }
+  try{
+    var _vb = document.querySelector('#p360-hero-dark [onclick="perfil360Volver()"]');
+    if(_vb) _vb.style.display = (_portal && esEst) ? 'none' : '';
+  }catch(_vv){}
   // Activar tab 0 (Dashboard)
   perfil360Tab(0);
 }
@@ -112037,6 +112791,7 @@ function _p360NavActualizar(rec, esEst){
 }
 
 function perfil360Tab(n){
+  if(_p360Portal() && _P360_PORTAL_OCULTAS.indexOf(n)!==-1) n = 0;
   if (n !== 10 && window._efacEmb) { try { efacEmbedCerrar(); } catch (_) {} }
   for(var i=0;i<11;i++){
     var t=document.getElementById('p360-tab-'+i);
@@ -112059,6 +112814,7 @@ function perfil360Tab(n){
   if(n===8) _p360RenderGestionDiaria();
   if(n===9) _p360RenderBaseDatos();
   if(n===10) _p360Est1();
+  if(_p360Portal()){ [0,200,900,2200].forEach(function(ms){ setTimeout(_p360PortalLimpiar, ms); }); }
 }
 
 function _p360RenderDashboard(){
@@ -114617,6 +115373,7 @@ function _p360RenderQuincenal(rows){
 
 function perfil360Editar(){
   if(!_p360Id||!_p360Tipo) return;
+  if(_p360Portal()){ pxEditar360(); return; }
   if(_p360Tipo==='estudio') bdGrpEditarEstudio(_p360Id);
   else bdGrpEditarModelo(_p360Id);
 }
@@ -114996,6 +115753,7 @@ function p360DocGuardar(key, input){
 // ─────────────────────────────────────────────────────────────────
 
 function perfil360Volver(){
+  if(_p360Portal()){ pxAbrir(_p360Tipo==='estudio' ? 'est' : 'mods'); return; }
   /* Monitor / ejecutivo: volver a la pantalla desde donde abrieron el perfil (Mi base de datos) */
   try{
     if(!_jdPuedeEliminarModelos() && window._P360_BACK && window._P360_BACK!=='perfil-360'){
@@ -117876,10 +118634,10 @@ var _PX_TIT = {
              est:['📈','Mis estadísticas','Tu facturación y tus horas'],
              col:['🧾','Mis colillas y pagos','Historial de tus liquidaciones'],
              sol:['📨','Solicitudes y horarios','Tu horario y tus solicitudes al equipo'] },
-  estudio: { perf:['🏢','Perfil del estudio','Información de contacto y del manager'],
-             est:['📈','Estadísticas del estudio','Facturación de los modelos de tu estudio'],
-             mods:['👥','Mis modelos','Modelos de tu estudio y sus datos personales'],
-             col:['🧾','Colillas y pagos del estudio','Historial de liquidaciones del estudio'] }
+  estudio: { perf:['🏢','Mi perfil','Perfil 360 de tu estudio'],
+             est:['📈','Mis estadísticas','Facturación de los modelos de tu estudio'],
+             mods:['🗄️','Mi base de datos','Modelos de tu estudio: consulta y edición de sus datos'],
+             col:['🧾','Finanzas · Colillas de pago','Historial de liquidaciones del estudio'] }
 };
 var _PX_REDES = ['instagram','tiktok','facebook','telegram','otrasRedes'];
 var _PX_REDES_L = { instagram:'Instagram', tiktok:'TikTok', facebook:'Facebook', telegram:'Telegram', otrasRedes:'Otras redes' };
@@ -117895,9 +118653,15 @@ function _pxV(ent){
   }
   return '';
 }
-var _PX_ALIAS = { nombreReal:['nombreReal','nombre_real','propietario','razonSocial'], documento:['documento','nit'], correo:['correo','email','credencial_email'], email:['email','correo','credencial_email'], telefono:['telefono','contacto'] };
+var _PX_ALIAS = { ban_tipo_id:['ban_tipo_id','banTipoDoc'], ban_doc:['ban_doc','banDoc'], tipo_cuenta:['tipo_cuenta','tipoCuenta'], num_cuenta:['num_cuenta','numCuenta'], nombreReal:['nombreReal','nombre_real','propietario','razonSocial'], documento:['documento','nit'], correo:['correo','email','credencial_email'], email:['email','correo','credencial_email'], telefono:['telefono','contacto'] };
 function _pxLeer(ent,k){ return _pxV.apply(null, [ent].concat(_PX_ALIAS[k] || [k])); }
-function _pxCampos(tipo){
+var _PX_BANCO_GRP = ['🏦','Datos bancarios',[['ban_tipo_id','Tipo de documento del titular','doc'],['ban_doc','Documento del titular'],['banco','Banco','banco'],['tipo_cuenta','Tipo de cuenta','tc'],['num_cuenta','Número de cuenta']]];
+function _pxCampos(tipo, banco){
+  var b = _pxCampos0(tipo);
+  if(banco) b.grupos.push(_PX_BANCO_GRP);
+  return b;
+}
+function _pxCampos0(tipo){
   if(tipo==='estudio') return {
     grupos:[
       ['👤','Manager / titular',[['managerNombre','Nombre completo'],['managerTipoDoc','Tipo de documento','doc'],['managerDoc','Número de documento'],['managerFechaNac','Fecha de nacimiento','date'],['managerContacto','Teléfono']]],
@@ -117908,8 +118672,8 @@ function _pxCampos(tipo){
     ['👤','Datos personales',[['nombreReal','Nombre completo'],['tipoDoc','Tipo de documento','doc'],['documento','Número de documento'],['fechaNac','Fecha de nacimiento','date'],['telefono','Teléfono'],['correo','Correo','email'],['ciudad','Ciudad'],['direccion','Dirección']]]
   ]};
 }
-function _pxListaCampos(tipo){
-  var l = []; _pxCampos(tipo).grupos.forEach(function(g){ g[2].forEach(function(c){ l.push(c[0]); }); });
+function _pxListaCampos(tipo, banco){
+  var l = []; _pxCampos(tipo, banco).grupos.forEach(function(g){ g[2].forEach(function(c){ l.push(c[0]); }); });
   return l.concat(_PX_REDES);
 }
 async function _pxEntidad(force){
@@ -117948,16 +118712,102 @@ async function pxRender(){
   if(!tit[_pxSec]) _pxSec = 'perf';
   var t = tit[_pxSec];
   var set = function(id,v){ var e = document.getElementById(id); if(e) e.textContent = v; };
-  set('px-ico',t[0]); set('px-title',t[1]); set('px-sub',t[2]); set('px-badge','—');
+  set('px-ico',t[0]); try{ if(window._jdIconosNavAplicar) window._jdIconosNavAplicar(); }catch(_){} set('px-title',t[1]); set('px-sub',t[2]); set('px-badge','—');
   var body = document.getElementById('px-body'); if(!body) return;
+  /* En el perfil del estudio la portada (hero) reemplaza al banner, igual que en el perfil del monitor */
+  try{ var _rb = document.querySelector('#page-portal-ext .efac3-btn-reload'); if(_rb) _rb.style.display = (tipo==='estudio' && _pxSec==='mods') ? 'none' : ''; }catch(_){}
+  try{ var _bn = document.querySelector('#page-portal-ext .efac3-banner'); if(_bn) _bn.style.display = (tipo==='estudio' && _pxSec==='perf') ? 'none' : ''; }catch(_){}
   body.innerHTML = '<div style="padding:50px;text-align:center;color:#8FA3BF">⏳ Cargando…</div>';
   _pxNavMarcar();
   var ent = await _pxEntidad();
   if(!ent.row){ body.innerHTML = _pdVacio('🔎','No encontramos tu registro','Pide a gerencia que vincule tu usuario con tu '+(tipo==='estudio'?'estudio':'perfil de modelo')+'.'); return; }
   set('px-badge', ent.row.nombre || ent.row.id);
-  var fn = (tipo==='estudio' ? { perf:_pxPerfil, est:_pxEst, mods:_pxMods_, col:_pxColEstudio } : { perf:_pxPerfil, est:_pxEst, col:_pxColModelo, sol:_pxSol })[_pxSec];
+  var fn = (tipo==='estudio' ? { perf:_pxPerfil360Est, est:_pxEst, mods:_pxMods_, col:_pxColEstudio } : { perf:_pxPerfil, est:_pxEst, col:_pxColModelo, sol:_pxSol })[_pxSec];
   try{ await fn(ent, body); }
   catch(e){ console.warn('[portal]', e); body.innerHTML = '<div style="padding:30px;text-align:center;color:#C00000">⚠ No se pudo cargar esta sección: '+_pxEsc(e && e.message || e)+'</div>'; }
+}
+/* ── Perfil del estudio: mismo formato (portada + pestañas) que el perfil del monitor / ejecutivo ── */
+var _PXV_TABS = [['info','Información'],['docs','Documentos'],['colillas','Colillas'],['cap','🎓 Capacitaciones'],['mods','🗂️ Mis modelos'],['est','📈 Estadísticas'],['finanzas','💰 Finanzas'],['seguridad','🔐 Seguridad']];
+async function _pxPerfil360Est(ent, body){
+  body.innerHTML = '';
+  await pxAbrir360(ent.row.id, 'estudio');
+  [300,900].forEach(function(ms){ setTimeout(_pxNavMarcar, ms); });
+}
+async function _pxPerfilEstudio(ent, body){
+  var row = ent.row, E = _pxEsc;
+  var est = String(row.estado || (row.activo===false?'Inactivo':'Activo')), ok = /^activ/i.test(est);
+  var nombre = String(row.nombre||'Estudio'), ini = nombre.trim().split(/\s+/).filter(Boolean).slice(0,2).map(function(w){ return w[0].toUpperCase(); }).join('');
+  var fi = _pxV(ent,'fechaIngreso','fecha_ingreso','created_at').slice(0,10), tiempo = '';
+  if(fi){ var m = Math.max(0, Math.floor((new Date()-new Date(fi))/(1000*60*60*24*30.44))); tiempo = '· '+(m>=12 ? Math.floor(m/12)+'a '+(m%12)+'m' : m+'m')+' con el grupo'; }
+  var pill = ok ? 'background:rgba(34,197,94,.2);color:#86efac;border:1px solid rgba(34,197,94,.3)' : 'background:rgba(156,163,175,.2);color:#d1d5db;border:1px solid rgba(156,163,175,.3)';
+  var h = '<div id="pxv-hero" style="background:linear-gradient(135deg,#1F3864 0%,#2E5FA3 100%);position:relative;overflow:hidden;min-height:160px;border-radius:14px 14px 0 0">'
+    + '<div style="position:absolute;inset:0;z-index:0;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.025) 0px,rgba(255,255,255,.025) 1px,transparent 1px,transparent 24px);pointer-events:none"></div>'
+    + '<div style="position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#C8A84B,rgba(200,168,75,.4));z-index:3;pointer-events:none"></div>'
+    + '<div class="empv-hero-row" style="position:relative;z-index:2;display:flex;align-items:stretch;gap:0;padding:22px 24px 0">'
+    + '<div style="width:168px;height:168px;border-radius:18px;overflow:hidden;position:relative;flex-shrink:0;background:rgba(15,35,80,.55);display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 24px rgba(0,0,0,.35)"><span style="font-size:56px;font-weight:900;color:#fff;letter-spacing:-1px;line-height:1">'+E(ini||'E')+'</span></div>'
+    + '<div style="width:1px;height:70px;background:rgba(255,255,255,.2);flex-shrink:0;margin:5px 18px;align-self:flex-end"></div>'
+    + '<div style="display:flex;flex-direction:column;justify-content:flex-end;gap:9px;min-width:0;flex:1;align-self:stretch">'
+    + '<span style="font-size:clamp(22px,2.6vw,42px);font-weight:900;letter-spacing:-0.5px;color:#fff;line-height:1;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+E(nombre)+'</span>'
+    + '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="font-size:10px;font-weight:700;letter-spacing:5px;color:rgba(255,255,255,.55);text-transform:uppercase">'+E(_pxV(ent,'empresa')==='fornax' ? 'Fornax Studios' : 'Grupo J&D')+'</div><div style="font-size:10px;color:rgba(255,255,255,.5)">'+E(tiempo)+'</div></div>'
+    + '<div style="font-size:12px;color:#E8C860;font-weight:700;letter-spacing:.2px">'+E(_pxLeer(ent,'nombreReal') || 'Estudio aliado')+(_pxLeer(ent,'ciudad')?' · '+E(_pxLeer(ent,'ciudad')):'')+'</div>'
+    + '<div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap">'
+    + '<span style="font-size:9px;font-weight:800;padding:4px 11px;border-radius:5px;'+pill+';display:inline-flex;align-items:center;gap:5px"><span style="width:5px;height:5px;border-radius:50%;background:currentColor"></span>'+E(est.toUpperCase())+'</span>'
+    + '<span style="font-size:9px;font-weight:800;padding:4px 11px;border-radius:5px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.85);border:1px solid rgba(255,255,255,.2);text-transform:uppercase">Estudio</span>'
+    + '<span style="font-size:9px;font-weight:800;padding:4px 11px;border-radius:5px;background:rgba(34,197,94,.2);color:#86efac;border:1px solid rgba(34,197,94,.3)">🌐 PORTAL ACTIVO</span>'
+    + '<button class="p360-action-btn" onclick="pxEditar()">✏️ Editar mi información</button>'
+    + '<button class="p360-action-btn" onclick="pxRecargar()" title="Actualizar">🔄 Actualizar</button>'
+    + '</div></div></div><div style="height:16px"></div></div>'
+    + '<div id="pxv-tab-bar" style="background:#fff;padding:12px 20px;display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;border-bottom:1px solid #E5EAF2">'
+    + _PXV_TABS.map(function(t){ return '<div id="pxv-tab-'+t[0]+'" class="empv-tab'+(t[0]==='info'?' empv-active':'')+'" onclick="pxvTab(\''+t[0]+'\')">'+t[1]+'</div>'; }).join('')
+    + '</div><div class="empv-body" style="padding:24px 28px">'
+    + _PXV_TABS.map(function(t){ return '<div id="pxv-sec-'+t[0]+'"'+(t[0]==='info'?'':' style="display:none"')+'></div>'; }).join('')
+    + '</div>';
+  body.innerHTML = h;
+  window._pxvCargado = {};
+  await pxvTab('info');
+}
+async function pxvTab(t){
+  _PXV_TABS.forEach(function(x){
+    var b = document.getElementById('pxv-tab-'+x[0]), sc = document.getElementById('pxv-sec-'+x[0]);
+    if(b) b.classList.toggle('empv-active', x[0]===t);
+    if(sc) sc.style.display = (x[0]===t) ? '' : 'none';
+  });
+  var host = document.getElementById('pxv-sec-'+t), ent = _pxEnt; if(!host || !ent || !ent.row) return;
+  window._pxModsHost = null;
+  if(t==='mods'){ host.innerHTML = '<div id="pxv-mods"></div>'; window._pxModsHost = 'pxv-mods'; await _pxModsCargar(); return; }
+  if(window._pxvCargado[t]) return;
+  window._pxvCargado[t] = true;
+  try{
+    if(t==='info') _pxInfoEstudio(ent, host);
+    else if(t==='docs') host.innerHTML = _pdVacio('📄','Sin documentos cargados','Los documentos del estudio (RUT, cámara de comercio, contratos) aparecerán aquí cuando el equipo directivo los cargue.');
+    else if(t==='colillas') await _pxColEstudio(ent, host);
+    else if(t==='cap') host.innerHTML = _pdVacio('🎓','Sin capacitaciones asignadas','Cuando se asignen capacitaciones a tu estudio aparecerán aquí.');
+    else if(t==='est') await _pxEst(ent, host);
+    else if(t==='finanzas') await _pxFinEstudio(ent, host);
+    else if(t==='seguridad') host.innerHTML = '<div class="empv-shdr" data-i="🔐">Acceso al portal</div><div class="px-card" style="padding:18px 20px"><div style="font-size:13px;color:#1F2937;line-height:1.6;margin-bottom:14px">Tu ingreso al portal se hace con tu documento y un PIN personal. Si lo olvidaste o crees que alguien más lo conoce, cámbialo ahora.</div><button class="pd-btn" onclick="_jdMostrarCambioPin()">🔑 Cambiar mi PIN</button></div>';
+  }catch(e){ window._pxvCargado[t] = false; host.innerHTML = '<div style="padding:24px;text-align:center;color:#C00000;font-size:12px">⚠ No se pudo cargar esta pestaña: '+_pxEsc(e && e.message || e)+'</div>'; }
+}
+function _pxInfoEstudio(ent, host){
+  var row = ent.row, est = String(row.estado || (row.activo===false?'Inactivo':'Activo')), ok = /^activ/i.test(est);
+  var plats = (ent.dx.paginasVinculadas || ent.dx.paginas || []); if(typeof plats==='string') plats = plats.split(/\s*,\s*/);
+  host.innerHTML = '<div class="pd-kpis">' + _pdKpi('Estado', _pxEsc(est), ok?'ok':'warn')
+     + _pdKpi('Nombre comercial', _pxEsc(row.nombre||'—'))
+     + _pdKpi('Fecha de ingreso', _pxEsc(_pxV(ent,'fechaIngreso','fecha_ingreso','created_at').slice(0,10)||'—'))
+     + (plats.length ? _pdKpi('Plataformas', String(plats.length)) : '') + '</div>'
+     + _pxTarjetas(ent);
+}
+async function _pxFinEstudio(ent, host){
+  var db = _supaDb, row = ent.row;
+  var r = await db.from('liquidaciones').select('*').eq('estudio_id', String(row.id)).limit(500);
+  var data = (r && r.data) || [];
+  if(!data.length && row.nombre){ try{ var r2 = await db.from('liquidaciones').select('*').eq('estudio_nombre', row.nombre).limit(500); data = (r2 && r2.data) || []; }catch(_){} }
+  if(!data.length){ host.innerHTML = _pdVacio('💰','Sin movimientos financieros','Cuando se registren liquidaciones de tu estudio verás aquí el resumen de lo pagado y lo pendiente.'); return; }
+  var fC = function(v){ return '$'+Math.round(Number(v)||0).toLocaleString('es-CO'); };
+  var pagada = function(x){ return x.pagado===true || /pagad|liquidad/i.test(String(x.estado||'')); };
+  var tot = data.reduce(function(a,x){ return a+(Number(x.pago_estudio)||0); },0);
+  var pag = data.filter(pagada).reduce(function(a,x){ return a+(Number(x.pago_estudio)||0); },0);
+  host.innerHTML = '<div class="pd-kpis">' + _pdKpi('Liquidaciones', String(data.length)) + _pdKpi('Total liquidado al estudio', fC(tot)) + _pdKpi('Pagado', fC(pag), 'ok') + _pdKpi('Pendiente de pago', fC(tot-pag), (tot-pag)>0?'warn':'ok') + '</div>'
+    + '<div class="sm-note">El detalle de cada liquidación está en la pestaña <b>Colillas</b>.</div>';
 }
 /* ── Perfil ── */
 function _pxFilas(ent, campos){
@@ -117989,6 +118839,23 @@ async function _pxPerfil(ent, body){
   h += _pxTarjetas(ent);
   body.innerHTML = h;
 }
+/* Tras guardar desde el 360: refresca el caché local y vuelve a dibujar el perfil */
+async function _pxRefrescar360(c){
+  try{ await _pxAsegurarLocal(c.tipo, c.id); }catch(_){}
+  if(c.propio){ _pxEnt = null; try{ await _pxEntidad(true); }catch(_){} }
+  try{
+    var rec = (c.tipo==='estudio' ? getEstudios() : getModelos()).find(function(x){ return String(x.id)===String(c.id); });
+    if(rec){ _p360Render(rec); }
+  }catch(e){ console.warn('[portal] refrescar 360', e); }
+}
+/* Editar desde el 360 (estudio o modelo): todo menos lo exclusivo de Fornax (Reto Estrella y monetización) */
+function pxEditar360(){
+  var tipo = _p360Tipo, id = _p360Id; if(!tipo || !id) return;
+  var ent = (tipo==='estudio') ? _pxEnt : (_pxMods||[]).find(function(m){ return String(m.row.id)===String(id); });
+  if(!ent || !ent.row) return;
+  window._pxEditCtx = { tabla: tipo==='estudio'?'estudios':'modelos', id:ent.row.id, tipo:tipo, ent:ent, propio:(tipo==='estudio'), modo:'p360', banco:true, plats:true };
+  _pxModalEditar();
+}
 function pxEditar(){ var ent = _pxEnt; if(!ent||!ent.row) return; window._pxEditCtx = { tabla:ent.tipo==='estudio'?'estudios':'modelos', id:ent.row.id, tipo:ent.tipo, ent:ent, propio:true }; _pxModalEditar(); }
 function _pxModalEditar(){
   var c = window._pxEditCtx; if(!c) return;
@@ -118002,11 +118869,21 @@ function _pxModalEditar(){
     var k = c2[0], tp = c2[2];
     if(tp==='doc') return sel(k,c2[1],DOC);
     if(tp==='docE') return sel(k,c2[1],DOCE);
+    if(tp==='banco') return sel(k,c2[1],['Bancolombia','Nequi','Davivienda','BBVA Colombia','Banco de Bogotá','AV Villas','Banco Popular','Banco de Occidente','Colpatria','Itaú Colombia','GNB Sudameris','Scotiabank Colpatria','Lulo Bank','Rappipay','Daviplata','Otro'].map(function(x){ return [x,x]; }));
+    if(tp==='tc') return sel(k,c2[1],[['ahorros','Cuenta de Ahorros'],['corriente','Cuenta Corriente']]);
     var v = _pxLeer(ent,k); if(tp==='date') v = v.slice(0,10);
     return '<div class="sm-f"><label>'+c2[1]+'</label><input id="px-ef-'+k+'" type="'+(tp||'text')+'" value="'+_pxEsc(v)+'"></div>';
   };
   var html = '<div id="px-edit-modal" class="sm-ovl"><div class="sm-box" style="max-width:660px"><div class="sm-head"><div class="sm-ico">✏️</div><div><div class="sm-ttl">'+(c.propio?'Editar mi información':'Editar datos de '+_pxEsc(ent.row.nombre||'la modelo'))+'</div><div class="sm-sub">Datos personales y redes sociales</div></div><button class="sm-x" onclick="document.getElementById(\'px-edit-modal\').remove()">×</button></div><div class="sm-body">';
-  _pxCampos(c.tipo).grupos.forEach(function(g){ html += '<div class="sm-sec">'+g[1]+'</div><div class="sm-grid">'+g[2].map(fld).join('')+'</div>'; });
+  _pxCampos(c.tipo, c.banco).grupos.forEach(function(g){ html += '<div class="sm-sec">'+g[1]+'</div><div class="sm-grid">'+g[2].map(fld).join('')+'</div>'; });
+  if(c.plats){
+    var _pa = (ent.row.plataformas && ent.row.plataformas.length ? ent.row.plataformas : (ent.dx.paginasVinculadas || ent.dx.paginas || [])); if(typeof _pa==='string') _pa = _pa.split(/\s*,\s*/);
+    var _cat = []; try{ _cat = (_platGetActivas()||[]).map(function(x){ return x.nombre; }); }catch(_){}
+    if(!_cat.length) _cat = ['Stripchat','Flirt4Free','Chaturbate','CamSoda','Streamate','OnlyFans','LiveJasmin','Otra'];
+    _pa.forEach(function(x){ if(x && _cat.indexOf(x)===-1) _cat.push(x); });
+    html += '<div class="sm-sec">Plataformas</div><div style="display:flex;flex-wrap:wrap;gap:8px 16px;padding:4px 2px 10px" id="px-ef-plats">'
+      + _cat.map(function(n){ return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#1F3864;cursor:pointer"><input type="checkbox" value="'+_pxEsc(n)+'"'+(_pa.indexOf(n)!==-1?' checked':'')+'> '+_pxEsc(n)+'</label>'; }).join('') + '</div>';
+  }
   html += '<div class="sm-sec">Redes sociales</div><div class="sm-grid">'+_PX_REDES.map(function(k){ return fld([k,_PX_REDES_L[k]]); }).join('')+'</div>';
   html += '<div id="px-ef-err" class="sm-err"></div></div><div class="sm-foot"><button class="sm-btn" onclick="document.getElementById(\'px-edit-modal\').remove()">Cancelar</button><button class="sm-btn pri" id="px-ef-save" onclick="pxGuardar()">Guardar cambios</button></div></div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
@@ -118017,7 +118894,7 @@ async function pxGuardar(){
   var db = (typeof _supaDb!=='undefined') ? _supaDb : null;
   if(!db){ if(err) err.textContent = 'Sin conexión a la base de datos. No se guardó.'; return; }
   var cambios = {};
-  _pxListaCampos(c.tipo).forEach(function(k){
+  _pxListaCampos(c.tipo, c.banco).forEach(function(k){
     var el = document.getElementById('px-ef-'+k); if(!el) return;
     var v = String(el.value||'').trim();
     if(_PX_REDES.indexOf(k)!==-1) cambios[k] = v; else if(v) cambios[k] = v;
@@ -118030,6 +118907,10 @@ async function pxGuardar(){
     if(cambios.fechaNac) cambios.managerFechaNac = cambios.fechaNac;
     if(cambios.telefono) cambios.managerContacto = cambios.telefono;
   }
+  if(c.plats){
+    var _boxes = document.querySelectorAll('#px-ef-plats input[type=checkbox]');
+    cambios.paginasVinculadas = []; _boxes.forEach(function(b){ if(b.checked) cambios.paginasVinculadas.push(b.value); });
+  }
   if(btn){ btn.disabled = true; btn.textContent = '⏳ Guardando…'; }
   var fin = function(msg){ if(err) err.textContent = msg||''; if(btn){ btn.disabled = false; btn.textContent = 'Guardar cambios'; } };
   try{
@@ -118037,14 +118918,15 @@ async function pxGuardar(){
     if(r.error || !r.data){ fin('No se pudo leer el registro para guardar.'); return; }
     var dx = Object.assign({}, (r.data.datos_extra && typeof r.data.datos_extra==='object') ? r.data.datos_extra : {}, cambios);
     var payload = { datos_extra: dx };
-    if(c.tipo==='modelo'){ if(cambios.nombreReal) payload.nombre_real = cambios.nombreReal; }
+    if(c.tipo==='modelo'){ if(cambios.nombreReal) payload.nombre_real = cambios.nombreReal; if(cambios.paginasVinculadas) payload.plataformas = cambios.paginasVinculadas; }
     else { if(cambios.nombreReal) payload.propietario = cambios.nombreReal; if(cambios.documento) payload.nit = cambios.documento; }
     var u = await db.from(c.tabla).update(payload).eq('id', c.id).select('id');
     if(u.error){ fin('No se pudo guardar: '+u.error.message); return; }
     if(!u.data || !u.data.length){ fin('El servidor no permitió guardar (permisos). Avisa al equipo directivo.'); return; }
     var m = document.getElementById('px-edit-modal'); if(m) m.remove();
     try{ toast('✅ Información actualizada','success'); }catch(_){}
-    if(c.propio){ _pxEnt = null; pxRender(); } else { _pxMods_recargar(); }
+    if(c.modo==='p360'){ await _pxRefrescar360(c); }
+    else if(c.propio){ _pxEnt = null; pxRender(); } else { _pxMods_recargar(); }
   }catch(e){ fin('Error al guardar: '+(e && e.message || e)); }
 }
 /* ── Estadísticas (mismo motor de Registro diario, limitado a su propio alcance) ── */
@@ -118096,26 +118978,34 @@ async function _pxColEstudio(ent, body){
 function pxVerColEst(i){ try{ generarColilla(_pxLiqs[i]); }catch(e){ try{ toast('No se pudo abrir la colilla','error'); }catch(_){} } }
 /* ── Mis modelos (estudio) ── */
 async function _pxMods_(ent, body){
-  var r = await _supaDb.from('modelos').select('id,nombre,nombre_real,estado,datos_extra').eq('estudio_id', String(ent.row.id)).order('nombre').limit(500);
-  _pxMods = ((r && r.data) || []).map(function(m){ return _pxMk('modelo', m); });
-  body.innerHTML = '<div class="px-bar"><input id="px-mods-q" class="px-q" type="text" placeholder="🔍 Buscar modelo…" oninput="_pxMods_pintar()"><span class="px-cnt" id="px-mods-n"></span></div><div id="px-mods-tbl"></div>';
-  _pxMods_pintar();
+  body.innerHTML = '<div id="px-mibd"></div>';
+  window._pxModsHost = 'px-mibd';
+  await _pxModsCargar();
 }
-function _pxMods_recargar(){ if(_pxSec==='mods') pxRender(); }
-function _pxMods_pintar(){
-  var q = String((document.getElementById('px-mods-q')||{}).value||'').toLowerCase().trim();
-  var lista = _pxMods.filter(function(m){ return !q || (String(m.row.nombre||'')+' '+_pxLeer(m,'nombreReal')).toLowerCase().indexOf(q)!==-1; });
-  var n = document.getElementById('px-mods-n'); if(n) n.textContent = lista.length+' modelo(s)';
-  var host = document.getElementById('px-mods-tbl'); if(!host) return;
-  if(!_pxMods.length){ host.innerHTML = _pdVacio('👥','Sin modelos registrados','Cuando se vinculen modelos a tu estudio aparecerán aquí.'); return; }
-  if(!lista.length){ host.innerHTML = _pdVacio('🔍','Sin resultados',''); return; }
-  host.innerHTML = '<div class="px-card" style="overflow-x:auto"><table class="px-tbl"><thead><tr><th>Modelo</th><th>Nombre real</th><th>Teléfono</th><th>Correo</th><th class="c">Estado</th><th class="c">Acciones</th></tr></thead><tbody>'
-    + lista.map(function(m){
-        var i = _pxMods.indexOf(m), est = String(m.row.estado||'—'), ok = /^activ/i.test(est);
-        return '<tr><td><b>'+_pxEsc(m.row.nombre||'—')+'</b></td><td>'+_pxEsc(_pxLeer(m,'nombreReal')||'—')+'</td><td>'+_pxEsc(_pxLeer(m,'telefono')||'—')+'</td><td>'+_pxEsc(_pxLeer(m,'correo')||'—')+'</td>'
-          + '<td class="c"><span class="pd-pill '+(ok?'ok':'mut')+'">● '+_pxEsc(est)+'</span></td>'
-          + '<td class="c" style="white-space:nowrap"><button class="pd-btn pd-btn-o" onclick="pxVerModelo('+i+')">👁 Ver</button> <button class="pd-btn" onclick="pxEditarModelo('+i+')">✏️ Editar</button></td></tr>';
-      }).join('') + '</tbody></table></div>';
+function _pxMods_recargar(){ if(_pxSec==='mods') pxRender(); else if(window._pxModsHost) _pxModsCargar(); }
+/* Base de datos de "Mis modelos" del estudio — mismo formato que "Mi Base de Datos" del monitor */
+async function _pxModsCargar(){
+  var ent = _pxEnt; if(!ent || !ent.row) return;
+  var host = window._pxModsHost || 'px-mibd', wrap = document.getElementById(host); if(!wrap) return;
+  window._mibdHostId = host;
+  wrap.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">⏳ Cargando mis modelos…</div>';
+  var filas = [], origen = 'Supabase';
+  try{
+    var r = await _supaDb.from('modelos').select('id,nombre,nombre_real,estado,plataformas,monitor,estudio_id,reto_estrella,datos_extra').eq('estudio_id', String(ent.row.id)).limit(3000);
+    if(r.error) throw r.error;
+    filas = (r.data||[]).filter(function(x){ var dx = _pxDx(x); return !(typeof _mibdOculto==='function' && _mibdOculto(x)) && dx.jd_eliminado!==true; });
+  }catch(e){ console.warn('[portal] mis modelos:', e); origen = 'Sin datos'; }
+  _pxMods = filas.map(function(m){ return _pxMk('modelo', m); });
+  var todos = filas.map(function(x, i){
+    var dx = _pxDx(x), est = String(x.estado||dx.estado||'').toLowerCase(), esPar = dx.tipo_perfil === 'pareja';
+    var plats = Array.isArray(x.plataformas) && x.plataformas.length ? x.plataformas : (dx.paginasVinculadas||[]);
+    var re = x.reto_estrella!=null ? x.reto_estrella : dx.reto_estrella;
+    return { idx:i, id:String(x.id), nombre:x.nombre||dx.nombreAgencia||'(sin nombre)', real:x.nombre_real||dx.nombreReal||'', monitor:String(x.monitor||dx.monitor||'').trim(), miModelo:false,
+      estado:(est==='inactivo'||est==='inactiva') ? 'Inactivo' : 'Activo', tipo:esPar?'Pareja':(dx.tipo||'Planta'), pareja:esPar,
+      pct:_mibdPct(dx.porcentaje||dx.planMon), re:Number(re)||0, paginas:plats.join(', ') };
+  });
+  _mibdMon = { modelos:todos, todos:todos, origen:origen, filtro:'Activo', filtroF:'Activo', vista:'mios', total:todos.length, modo:'estudio' };
+  _mibdMonRender();
 }
 function pxVerModelo(i){
   var m = _pxMods[i]; if(!m) return;
@@ -118126,7 +119016,7 @@ function pxVerModelo(i){
 }
 function pxEditarModelo(i){
   var m = _pxMods[i]; if(!m) return;
-  window._pxEditCtx = { tabla:'modelos', id:m.row.id, tipo:'modelo', ent:m, propio:false };
+  window._pxEditCtx = { tabla:'modelos', id:m.row.id, tipo:'modelo', ent:m, propio:false, modo:'lista', plats:true };
   _pxModalEditar();
 }
 /* ── Solicitudes y horarios (modelo) ── */
@@ -118156,6 +119046,7 @@ async function _pxHorarios(ent){
         + lst.map(function(x){ return '<tr><td><b>'+(DL[DS.indexOf(x.dia)]||_pxEsc(x.dia))+'</b></td><td>'+_pxEsc(x.habitacion||'—')+'</td><td>'+hf(x.desde)+'</td><td>'+hf(x.hasta)+'</td><td>'+_pxEsc(x.obs||'—')+'</td></tr>'; }).join('')
         + '</tbody></table></div>';
     }).join('');
+    try{ _pxAsistencia(ent, host); }catch(_pa){}
   }catch(e){ host.innerHTML = '<div style="padding:16px;color:#C00000;font-size:12px">No se pudo cargar el horario.</div>'; }
 }
 async function _pxSolLista(){
@@ -144179,6 +145070,15 @@ async function _p360RenderBaseDatos(){
   var container = document.getElementById('p360-bd-root');
   var countEl   = document.getElementById('p360-bd-count');
   if(!container) return;
+  try{ var _ph = document.querySelector('#p360-panel-9 > div:first-child'); if(_ph) _ph.style.display = _p360Portal() ? 'none' : ''; }catch(_){}
+  if(_p360Portal()){
+    var _fl = document.getElementById('p360-bd-filtros'); if(_fl) _fl.style.display = 'none';
+    if(countEl) countEl.textContent = '';
+    container.innerHTML = '<div id="p360-bd-px"></div>';
+    window._pxModsHost = 'p360-bd-px';
+    await _pxModsCargar();
+    return;
+  }
 
   // ══ CASO ESPECIAL: Fornax Studios ══════════════════════════════════════════
   // En lugar de una vista independiente, reutilizamos literalmente bdb-sec-fornax

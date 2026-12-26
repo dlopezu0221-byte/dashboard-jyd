@@ -30069,8 +30069,15 @@ async function jdAuthLogin() {
   window._jdPinIngreso = _esPin ? pass : '';
   _supaUser = data.user;
   loading.textContent = '⏳ Cargando perfil de usuario...';
+  window._jdPerfilFallo = false;
   const perfil = await _jdLoadUserProfile(data.user);
-  if (!perfil) { loading.style.display='none'; err.textContent='❌ Usuario no tiene perfil en el sistema. Contacta al administrador.'; await _supaDb.auth.signOut(); return; }
+  if (!perfil) {
+    loading.style.display='none';
+    err.textContent = window._jdPerfilFallo
+      ? '⏳ El servidor está tardando en responder. Espera un minuto e intenta de nuevo; tu usuario y tu clave están bien.'
+      : '❌ Usuario no tiene perfil en el sistema. Contacta al administrador.';
+    await _supaDb.auth.signOut(); return;
+  }
   if (perfil.estado === 'inactivo') { loading.style.display='none'; err.textContent='🔴 Tu cuenta está inactiva. Contacta al administrador.'; await _supaDb.auth.signOut(); _supaUser=null; return; }
   // ── Verificación 2FA ─────────────────────────────────────────────
   // FIX v8.34: Bypass completo — 2FA deshabilitado en flujo de login
@@ -30226,7 +30233,7 @@ async function _jdLoadUserProfile(authUser) {
   // Esto cubre el caso donde el UUID en jd_usuarios no coincide con el de Auth
   // (ocurre cuando el usuario en Auth fue recreado o migrado).
   try {
-    var _T8 = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('TIMEOUT_PERFIL')); }, 8000); });
+    var _T8 = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('TIMEOUT_PERFIL')); }, 20000);   /* base de datos lenta: se espera más antes de rendirse */ });
     var _qRes = await Promise.race([
       _supaDb.from('jd_usuarios').select('*').eq('id', authUser.id).single(),
       _T8
@@ -30296,6 +30303,7 @@ async function _jdLoadUserProfile(authUser) {
     return null;
   } catch(e) {
     console.warn('[JD Usuarios] Error/timeout cargando perfil:', e.message || e);
+    window._jdPerfilFallo = true;   /* no es que falte el perfil: el servidor no respondió */
     return null;
   }
 }
@@ -114535,9 +114543,9 @@ function sinhProgramar(mid){
   if(currentPage!=='horarios') goPage('horarios'); else renderHorarios();
   setTimeout(function(){ try{ horbEditSemanaUI(mid); }catch(e){} },400);
 }
-/* Aviso de inicio de sesión (solo Super Admin): semana actual y, vencido el plazo, la próxima */
+/* Aviso de inicio de sesión (Super Admin, Gerencia y Admin): semana actual y, vencido el plazo, la próxima */
 async function _sinhAvisos(){
-  if(_asisRol()!=='super_admin') return [];
+  if(!_horbAdmin()) return [];   /* Super Admin, Gerencia y Admin (p. ej. Talento Humano) */
   var av=[], lun=_asisLunes(_asisHoy()), sig=_pxsSigLunes();
   var pen=[{sem:lun,t:'esta semana'}]; if(_pxsVencido(sig)) pen.push({sem:sig,t:'la próxima semana'});
   for(var i=0;i<pen.length;i++){
@@ -156122,6 +156130,7 @@ async function _multasRenderMonSeguimientoRE(cont,registros){
   });
   var claves=Object.keys(grupos);
   var filas=[];
+  await _multasPrefetch(claves.map(function(k){ return grupos[k]; }));
   for(var i=0;i<claves.length;i++){
     var g=grupos[claves[i]];
     var qId=_multasQId(g.quincena);
@@ -156193,6 +156202,8 @@ async function _multasMonVerificarTodos(){
       if(!grupos[k]) grupos[k]={modeloId:mt.modelo_id,modeloNombre:mt.modelo_nombre,quincena:mt.quincena};
     });
     var eliminados=0;
+    _multasCredCache={};
+    await _multasPrefetch(Object.keys(grupos).map(function(k){ return grupos[k]; }));
     for(var k in grupos){
       var g=grupos[k];
       var ok=await _multasAutoRE(g.modeloId,g.modeloNombre,g.quincena);
@@ -156295,57 +156306,58 @@ var _multasHdrs={
   'Accept':'application/json'
 };
 
-/* Obtiene créditos producidos por un modelo en una quincena específica.
-   Misma lógica que _reCargar: doble consulta (estudio ilike fornax + modelo_id),
-   conversión USD→créditos para Streamate/LiveJasmin, deduplicación por clave compuesta. */
+/* Créditos producidos por una modelo en una quincena: SIEMPRE de la misma fuente que Estadísticas
+   (Registro diario › Estadísticas): antes del 1-dic-2026 la tabla anterior; desde el 1-dic-2026 el Registro diario,
+   con alias de nombres, Streamate/LiveJasmin USD ÷ 0,05 y reembolsos. Es la misma función que usan Reto Estrella y Bono de Racha. */
+var _multasCredCache = {};
+function _multasNombresModelo(modeloId,modeloNombre){
+  /* Nombre actual de la modelo en el sistema (las estadísticas salen con ese nombre) + el nombre con el que se registró la multa */
+  var out=[], add=function(n){ n=String(n||'').trim(); if(n && out.indexOf(n)===-1) out.push(n); };
+  try{
+    var m=(getModelos()||[]).find(function(x){ return String(x.id)===String(modeloId); });
+    if(m) add(m.nombreAgencia||m.nombre);
+  }catch(e){}
+  add(modeloNombre);
+  return out;
+}
+/* Precarga de varias modelos de golpe (una sola consulta por quincena) para el seguimiento */
+async function _multasPrefetch(grupos){
+  var porQ={};
+  (grupos||[]).forEach(function(g){
+    var qId=_multasQId(g.quincena); if(!qId) return;
+    var o=porQ[qId]||(porQ[qId]={nombres:[],grs:[]});
+    _multasNombresModelo(g.modeloId,g.modeloNombre).forEach(function(n){ if(o.nombres.indexOf(n)===-1) o.nombres.push(n); });
+    o.grs.push(g);
+  });
+  var qs=Object.keys(porQ);
+  for(var i=0;i<qs.length;i++){
+    var qId=qs[i], rango=_multasQRango(qId), o=porQ[qId];
+    if(!rango) continue;
+    try{
+      var res=await _jdProduccionModelos(o.nombres,rango.desde,rango.hasta);
+      o.grs.forEach(function(g){
+        var tot=0; _multasNombresModelo(g.modeloId,g.modeloNombre).forEach(function(n){ tot+=Number(res[n])||0; });
+        _multasCredCache[qId+'|'+(g.modeloId||'')+'|'+g.modeloNombre]={t:Date.now(),v:Math.round(tot)};
+      });
+    }catch(e){ console.warn('[MULTAS] No se pudo precargar la producción de Estadísticas:',e); }
+  }
+}
 async function _multasGetCreditos(modeloId,modeloNombre,qId){
   var rango=_multasQRango(qId);
-  var _dbg=(modeloNombre||'').toLowerCase().indexOf('vanessa')>=0||(modeloNombre||'').toLowerCase().indexOf('foxyy')>=0;
-  if(_dbg) console.log('[MULTAS DBG] _multasGetCreditos → modeloId='+modeloId+' modeloNombre='+JSON.stringify(modeloNombre)+' qId='+qId+' rango='+JSON.stringify(rango));
   if(!rango) return 0;
-  var base='https://mqafwoaghwhnvorerjha.supabase.co/rest/v1/facturacion_diaria';
-  var seen=new Set();
-  var total=0;
-  function acum(row){
-    var k=(row.fecha||'')+'|'+(row.modelo_id||'')+'|'+(row.modelo_nombre||'')+'|'+(row.plataforma||'')+'|'+(+(row.valor||0));
-    if(seen.has(k)) return; seen.add(k);
-    var p=(row.plataforma||'').toLowerCase();
-    var esUSD=p.indexOf('streamate')>=0||p==='sm'||p==='livejasmin';
-    total+=esUSD?(row.valor||0)/0.05:(row.valor||0);
-  }
+  var ck=qId+'|'+(modeloId||'')+'|'+modeloNombre, c=_multasCredCache[ck];
+  if(c && Date.now()-c.t<60000) return c.v;
   try{
-    /* Q1 — por estudio_nombre ilike fornax (captura la mayoría de registros) */
-    var u1=base+'?select=fecha,modelo_id,modelo_nombre,valor,plataforma'
-      +'&fecha=gte.'+rango.desde+'&fecha=lte.'+rango.hasta
-      +'&estudio_nombre=ilike.*fornax*'
-      +(modeloId?'&modelo_id=eq.'+modeloId:'&modelo_nombre=ilike.'+encodeURIComponent(modeloNombre||''));
-    var r1=await fetch(u1,{headers:_multasHdrs}).then(function(r){return r.json();}).catch(function(){return [];});
-    var arr1=Array.isArray(r1)?r1:[];
-    arr1.forEach(acum);
-    if(_dbg) console.log('[MULTAS DBG] Q1 filas='+arr1.length+' total_parcial='+Math.round(total)+' nombres_unicos='+JSON.stringify([...new Set(arr1.map(function(r){return r.modelo_nombre;}))]));
-    /* Q2 — por modelo_id (captura registros sin estudio_nombre) */
-    if(modeloId){
-      var u2=base+'?select=fecha,modelo_id,modelo_nombre,valor,plataforma'
-        +'&fecha=gte.'+rango.desde+'&fecha=lte.'+rango.hasta
-        +'&modelo_id=eq.'+modeloId;
-      var r2=await fetch(u2,{headers:_multasHdrs}).then(function(r){return r.json();}).catch(function(){return [];});
-      var arr2=Array.isArray(r2)?r2:[];
-      arr2.forEach(acum);
-      if(_dbg) console.log('[MULTAS DBG] Q2 filas='+arr2.length+' total_parcial='+Math.round(total)+' nombres_unicos='+JSON.stringify([...new Set(arr2.map(function(r){return r.modelo_nombre;}))]));
-    }
-    /* Q3 — por modelo_nombre (captura registros sin modelo_id aunque tengamos el ID) */
-    if(modeloNombre){
-      var u3=base+'?select=fecha,modelo_id,modelo_nombre,valor,plataforma'
-        +'&fecha=gte.'+rango.desde+'&fecha=lte.'+rango.hasta
-        +'&modelo_nombre=ilike.'+encodeURIComponent(modeloNombre);
-      var r3=await fetch(u3,{headers:_multasHdrs}).then(function(r){return r.json();}).catch(function(){return [];});
-      var arr3=Array.isArray(r3)?r3:[];
-      arr3.forEach(acum);
-      if(_dbg) console.log('[MULTAS DBG] Q3 filas='+arr3.length+' total_parcial='+Math.round(total)+' nombres_unicos='+JSON.stringify([...new Set(arr3.map(function(r){return r.modelo_nombre;}))]));
-    }
-  }catch(e){console.warn('[MULTAS RE] Error obteniendo créditos:',e);}
-  if(_dbg) console.log('[MULTAS DBG] TOTAL FINAL='+Math.round(total));
-  return Math.round(total);
+    var res=await _jdProduccionModelos(_multasNombresModelo(modeloId,modeloNombre),rango.desde,rango.hasta);
+    var tot=0; Object.keys(res||{}).forEach(function(k){ tot+=Number(res[k])||0; });
+    tot=Math.round(tot);
+    _multasCredCache[ck]={t:Date.now(),v:tot};
+    return tot;
+  }catch(e){
+    console.warn('[MULTAS RE] Error obteniendo créditos de Estadísticas:',e);
+    window._multasFalloFuente=true;   /* si la fuente falla no se da por cumplido el RE ni se elimina ninguna multa */
+    return 0;
+  }
 }
 
 /* Obtiene la meta RE de un modelo desde modelos.reto_estrella */
@@ -156361,9 +156373,10 @@ async function _multasGetRetoMeta(modeloId,modeloNombre){
 
 /* Chequea RE de un modelo en un período y devuelve {creditos, meta, cumple, faltantes} */
 async function _multasChequearRE(modeloId,modeloNombre,qId){
+  window._multasFalloFuente=false;
   var creditos=await _multasGetCreditos(modeloId,modeloNombre,qId);
   var meta=await _multasGetRetoMeta(modeloId,modeloNombre);
-  var cumple=meta>0&&creditos>=meta;
+  var cumple=meta>0&&creditos>=meta&&!window._multasFalloFuente;
   return {creditos:creditos,meta:meta,cumple:cumple,faltantes:Math.max(0,meta-creditos)};
 }
 
@@ -156405,6 +156418,7 @@ async function _multasRenderSeguimientoRE(){
   /* Para cada grupo, chequear RE */
   var claves=Object.keys(grupos);
   var filas=[];
+  await _multasPrefetch(claves.map(function(k){ return grupos[k]; }));
   for(var i=0;i<claves.length;i++){
     var g=grupos[claves[i]];
     var qId=_multasQId(g.quincena);
@@ -156485,6 +156499,8 @@ async function _multasAutoVerificarTodos(){
   });
   var eliminados=0;
   var claves=Object.keys(grupos);
+  _multasCredCache={};
+  await _multasPrefetch(claves.map(function(k){ return grupos[k]; }));
   for(var i=0;i<claves.length;i++){
     var g=grupos[claves[i]];
     var ok=await _multasAutoRE(g.modeloId,g.modeloNombre,g.quincena);

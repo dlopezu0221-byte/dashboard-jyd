@@ -38157,6 +38157,8 @@ async function adminBorrarTodasSolicitudes(){
 var _solRespCache = null;      /* { t:ms, tipos:[tipo_key,…] } */
 function _solRespNorm(x){ try{ return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }catch(_){ return String(x||'').toLowerCase().trim(); } }
 function _solRespUsuario(){ try{ return (typeof _jdCurrentUser!=='undefined') ? _jdCurrentUser : null; }catch(_){ return null; } }
+/* El administrador ve todas las solicitudes de la Trazabilidad, igual que el Super Admin; el resto de responsables, solo las suyas */
+function _solRespVeTodo(){ try{ var u=_solRespUsuario(); return _solRespEsSuper() || !!(u && String(u.rol||'').toLowerCase()==='admin'); }catch(_){ return false; } }
 function _solRespEsSuper(){ try{ return !!(typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()); }catch(_){ return false; } }
 /* Tipos de solicitud de los que la persona con la sesión abierta es Responsable 1 o 2 */
 async function _solRespCargar(force){
@@ -38191,6 +38193,16 @@ function _solRespOr(uid, tipos){
   var t = (tipos||[]).filter(function(x){ return /^[a-z0-9_]+$/i.test(String(x)); });
   if(t.length) o += ',tipo.in.('+t.join(',')+')';
   return o;
+}
+/* Quien gestiona solicitudes (Super Admin, administrador o responsable 1/2 de algún tipo) tiene las mismas acciones del Super Admin en la Trazabilidad */
+function _solEsGestor(){
+  try{
+    if(_solRespEsSuper()) return true;
+    var u=_solRespUsuario(); if(!u) return false;
+    var r=String(u.rol||'').toLowerCase();
+    if(r==='admin'||r==='super_admin'||r==='superadmin') return true;
+    return !!(window._solRespUltimos && window._solRespUltimos.length);
+  }catch(_){ return false; }
 }
 function solRespIr(){ try{ if(window._jdQuitPages) delete window._jdQuitPages['solicitudes-ejecutivos']; }catch(_){} goPage('solicitudes-ejecutivos'); }
 /* Dibuja (o retira) el acceso «Trazabilidad de Solicitudes» en el menú de quien es responsable */
@@ -38256,7 +38268,7 @@ async function adminCargarSolicitudes(silencioso){
   var rows = [];
   var supaOk = false;
   /* Quien no es Super Admin ve solo lo que le corresponde como responsable (1 o 2): lo asignado a su nombre o de los tipos que tiene a cargo */
-  var _soloMias = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespEsSuper());
+  var _soloMias = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespVeTodo());
   var _misTipos = _soloMias ? await _solRespCargar(true) : [];
   try{
     /* El Super Admin conserva todos los botones; a los demás se les retira el de borrar todo */
@@ -40860,7 +40872,7 @@ async function adminActualizarBadgeSolicitudes(){
   try{
     if(_supaDb){
       /* v7.00: admin solo cuenta sus asignadas; super_admin cuenta todas */
-      var isAdmin = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespEsSuper());   /* admin o responsable: solo lo suyo */
+      var isAdmin = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespVeTodo());   /* responsable que no es administrador: solo lo suyo */
       var userId  = isAdmin ? _jdCurrentUser.id : null;
       var _misT   = isAdmin ? await _solRespCargar(false) : [];
       // Contar pendientes normales
@@ -64434,7 +64446,10 @@ async function _jdUsuariosCrearReal() {
   const _emailInterno = !email || !email.includes('@');
   if (_emailInterno) email = 'acc.' + docUsr.toLowerCase() + '.' + Math.random().toString(36).slice(2,6) + '@acceso.grupojd.com';
   if (!_jdPinValido(pin)) { errEl.textContent='⚠️ El PIN debe tener entre 4 y 6 números. Escríbelo o usa 🎲 Generar PIN.'; return; }
-  if (!jdIsSuperAdmin()) { errEl.textContent='⛔ Sin permisos para crear usuarios.'; return; }
+  /* El administrador también crea portales de acceso; las cuentas de Administrador y Gerente solo las crea el Super Admin */
+  var _esAdmCrea = !!(_jdCurrentUser && String(_jdCurrentUser.rol||'').toLowerCase()==='admin');
+  if (!jdIsSuperAdmin() && !_esAdmCrea) { errEl.textContent='⛔ Sin permisos para crear usuarios.'; return; }
+  if (!jdIsSuperAdmin() && /^(admin|gerente|gerencia|super_admin|superadmin)$/.test(String(rolUi||'').toLowerCase())) { errEl.textContent='⛔ Las cuentas de Administrador y Gerente solo las crea el Super Admin.'; return; }
 
   /* La cédula debe ser única entre los usuarios */
   try{
@@ -124659,7 +124674,7 @@ async function jdcQuitarFormato(clave){
 
 /* ── Visor del contrato (y formulario para completar datos) ── */
 function jdcCerrar(){ var m=document.getElementById('jdc-modal'); if(m) m.remove(); }
-function _jdcEsAdm(){ try{ return (typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()) || (_jdCurrentUser && (_jdCurrentUser.rol==='admin'||_jdCurrentUser.rol==='super_admin'||_jdCurrentUser.rol==='superadmin')); }catch(_){ return false; } }
+function _jdcEsAdm(){ try{ return (typeof _solEsGestor==='function' && _solEsGestor()) || (typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()) || (_jdCurrentUser && (_jdCurrentUser.rol==='admin'||_jdCurrentUser.rol==='super_admin'||_jdCurrentUser.rol==='superadmin')); }catch(_){ return false; } }
 async function jdcAbrir(solId){
   var c = await _jdcLeerSol(solId); if(!c){ toast('No se pudo leer la solicitud','warn'); return; }
   var de = c.de, g = de.contrato_gen, adm = _jdcEsAdm();
@@ -136633,7 +136648,7 @@ function _solDocsEstado(de, tipo){
 function _solFlBtnBase(){ return 'padding:5px 10px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;white-space:nowrap;border:1px solid '; }
 /* Botones de la fila para el administrador (Ver y Eliminar los pone la lista) */
 function _solFlujoBtnsAdmin(sol, de, bs){
-  if(!(typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin())) return '';
+  if(!_solEsGestor()) return '';
   bs = bs || _solFlBtnBase();
   var f=_solFase(sol,de), ec=_sol4Canon(sol.estado), out='';
   if(de && de.notif_admin && de.notif_admin.pendiente) out+='<button type="button" onclick="adminSolAbrirNovedad(\''+sol.id+'\')" title="'+_solEsc(de.notif_admin.mensaje||'Ver novedad')+'" style="font-size:11px;font-weight:800;color:#C55A11;background:#FFF0E0;border:1px solid #F0C9A0;border-radius:6px;padding:4px 8px;white-space:nowrap;cursor:pointer;font-family:inherit">🔔 Novedad</button> ';
@@ -136678,7 +136693,7 @@ function _solicBotonesFlujo(sol, de, tipo, entId, nombre){
 /* Panel de seguimiento dentro del detalle (administrador o ejecutivo) */
 function _solFlujoPanel(sol, de){
   de = de || {};
-  var f=_solFase(sol,de), adm=(typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin());
+  var f=_solFase(sol,de), adm=_solEsGestor();
   var pasos=['Documentos','Contrato','Firma','Acceso'];
   var idx = {revision_docs:0, contrato_en_firma:2, contrato_firmado_recibido:3, aprobado_sin_docs:3, finalizado:4}[f]; if(idx==null) idx=0;
   /* Flujo automático: Documentos → Contrato y acceso (un solo paso) → Firma → Aprobado */
@@ -138311,7 +138326,7 @@ async function execSolToggleDetalle(id){
 }
 /* Aprobar / devolver documentos desde la Trazabilidad (solo administrador) */
 function _execDocAdmBtns(solId,key,estado,tieneUrl){
-  var esAdm=(typeof jdIsSuperAdmin==='function'&&jdIsSuperAdmin())||(_jdCurrentUser&&(_jdCurrentUser.rol==='admin'||_jdCurrentUser.rol==='superadmin'||_jdCurrentUser.rol==='super_admin'));
+  var esAdm=_solEsGestor();
   if(!esAdm||!tieneUrl) return '';
   var b='padding:4px 9px;border-radius:6px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;border:1px solid ';
   if(estado==='aprobado') return ' <button onclick="execTrazDocAccion(\''+solId+'\',\''+key+'\',\'reabrir\')" style="'+b+'#C5CFDB;background:#EEF1F5;color:#4A6585">↩ Reabrir</button>';
@@ -139302,7 +139317,7 @@ async function vinculacionVerDetalleRO(tipo,id,nombre,directSolId,_inlineTarget)
     '</div>';
   })();
   // ── Botones de acción (común para ambos modos) ──
-  var _accionHtml = (r._fromSolicitud&&(typeof jdIsSuperAdmin==='function')&&jdIsSuperAdmin()&&estado==='INFORMACIÓN REGISTRADA'
+  var _accionHtml = (r._fromSolicitud&&_solEsGestor()&&estado==='INFORMACIÓN REGISTRADA'
     ? (function(){
         var _sBtnSolId = r._solId||'';
         var _sBtnId    = id;
@@ -139311,7 +139326,7 @@ async function vinculacionVerDetalleRO(tipo,id,nombre,directSolId,_inlineTarget)
           '<button onclick="(function(){var _ov=document.getElementById(\'_vinc_ro_modal\');if(_ov)_ov.remove();adminCrearPerfilDesdeSolicitud(\''+_sBtnSolId+'\',\''+_sBtnId+'\',\''+_sBtnTipo+'\');})()" style="width:100%;padding:11px;background:rgba(200,168,75,.2);border:1px solid rgba(200,168,75,.5);border-radius:8px;color:var(--gold);font-size:13px;font-weight:900;cursor:pointer;font-family:Outfit,sans-serif">🔑 Crear Perfil de Acceso</button>'+
         '</div>';
       })()
-    : ((typeof jdIsSuperAdmin==='function')&&jdIsSuperAdmin()&&(r._fromSolicitud||r._solId)&&estado!=='INFORMACIÓN REGISTRADA'
+    : (_solEsGestor()&&(r._fromSolicitud||r._solId)&&estado!=='INFORMACIÓN REGISTRADA'
         ? (function(){
             var _cSolId = r._solId||String(id);
             var _cContratoActual = docs.contrato||(dx.documentos_cargados||{}).contrato||null;
@@ -139679,7 +139694,7 @@ function adminSolVinculacionFiltrar(filtro){
           _solEstadoTag(sol.estado)+
           _solicBotonesFlujo(sol,de,tipo,entidadId,nombre)+
           ((esPendiente && !_solicFlujoNuevo(de))?'<button onclick="adminCrearPerfilDesdeSolicitud(\''+sol.id+'\',\''+entidadId+'\',\''+tipo+'\',\''+sol.id+'\')" style="padding:7px 14px;background:var(--gold);color:#111;border:none;border-radius:7px;font-size:12px;font-weight:800;cursor:pointer;font-family:Outfit,sans-serif">🔑 Crear Perfil de Acceso</button>':'')+
-          (!esPendiente&&(typeof jdIsSuperAdmin==='function')&&jdIsSuperAdmin()
+          (!esPendiente&&_solEsGestor()
             ? '<button onclick="adminSubirContratoModal(\''+sol.id+'\',\''+tipo+'\',\''+nombre.replace(/'/g,'')+'\',\''+sol.id+'\',\''+(de.credencial_email||de.email||de.correo||'').replace(/'/g,'')+'\''+')" style="padding:7px 14px;background:rgba(200,168,75,.15);border:1px solid rgba(200,168,75,.4);border-radius:7px;color:#8A6020;font-size:12px;font-weight:800;cursor:pointer;font-family:Outfit,sans-serif">📋 Cargar Contrato</button>'
             : '')+
           '<button onclick="vinculacionVerDetalleRO(\''+tipo+'\',\''+entidadId+'\',\''+nombre.replace(/'/g,'')+'\',\''+sol.id+'\')" title="Ver trazabilidad" style="padding:7px 12px;background:rgba(200,168,75,.1);border:1px solid rgba(200,168,75,.3);border-radius:7px;color:#8A6020;font-size:13px;cursor:pointer;font-family:Outfit,sans-serif">🔍 Ver Detalle</button>'+

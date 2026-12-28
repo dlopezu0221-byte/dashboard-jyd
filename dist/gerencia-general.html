@@ -12815,12 +12815,10 @@ table.asx td.asx-e{text-align:center;color:#C7D1E0;vertical-align:middle}
     <input id="exec-vinc-search" type="text" placeholder="🔍 Buscar por tipo, descripción, estado..." oninput="execTrazSolicitudesRender()" style="flex:1;min-width:180px;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:Outfit,sans-serif">
     <select id="exec-vinc-filtro-estado" onchange="execTrazSolicitudesRender()" style="width:auto;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px">
       <option value="">Todos los estados</option>
-      <option value="pendiente">⏳ Pendientes</option>
-      <option value="en_proceso">🔄 En Proceso</option>
-      <option value="pendiente_aprobacion">🔍 Pend. Aprobación</option>
-      <option value="aprobado">✅ Aprobadas</option>
-      <option value="cerrado">🔒 Cerradas</option>
-      <option value="rechazado">❌ Rechazadas</option>
+      <option value="en_proceso">🔄 En proceso</option>
+      <option value="en_espera">⏸ En espera</option>
+      <option value="aprobado">✅ Aprobado</option>
+      <option value="rechazado">❌ Rechazado</option>
     </select>
     <select id="exec-vinc-filtro-tipo" onchange="execTrazSolicitudesRender()" style="width:auto;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px">
       <option value="">Todos los tipos</option>
@@ -13535,6 +13533,12 @@ table.asx td.asx-e{text-align:center;color:#C7D1E0;vertical-align:middle}
     <div id="cem-step-4" class="cem-wiz-panel">
 
     <!-- ── Acceso al Sistema ─────────────────────────────────────── -->
+    <div class="cem-section" id="cem-exec-docs-section" style="display:none">
+      <div class="cem-sec-hdr">📎 Documentos del registro</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px;line-height:1.5">Puede adjuntar ahora los documentos o hacerlo después desde la Trazabilidad. Ninguno es obligatorio para enviar la solicitud, pero <strong>todos deben estar cargados para que el registro sea aprobado</strong>. Formatos: imagen o PDF (máx. 8 MB).</div>
+      <div id="cem-exec-docs-list"></div>
+    </div>
+
     <div class="cem-section" id="cem-acceso-section">
       <div class="cem-sec-hdr">🔑 Acceso al Sistema</div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Crea un usuario para que el modelo pueda ingresar a su portal personal y ver su información.</div>
@@ -16392,7 +16396,7 @@ function _efacRdNormP(p) {
 }
 async function _efacRdCrudo(min, max) {
   var PAGE = 1000, H = { 'apikey': _EFAC_RD_KEY, 'Authorization': 'Bearer ' + _EFAC_RD_KEY, 'Accept': 'application/json' };
-  var base = _EFAC_RD_URL + '?select=fecha%2Cmodelo_nombre%2Cestudio_nombre%2Cplataforma%2Cvalor%2Cvalor_usd'
+  var base = _EFAC_RD_URL + '?select=fecha%2Cmodelo_nombre%2Cestudio_nombre%2Cplataforma%2Cvalor%2Cvalor_usd%2Cfuente'
     + '&fecha=gte.' + encodeURIComponent(min) + '&fecha=lte.' + encodeURIComponent(max)
     + '&valor=neq.0&order=fecha.asc,modelo_nombre.asc,plataforma.asc,estudio_nombre.asc,valor.asc&limit=' + PAGE;
   var pagina = async function (off, conteo) {
@@ -16511,9 +16515,12 @@ function _efacRdNormalizar(raw) {
     var val = Number(r.valor) || 0;
     if (/streamate|livejasmin|^stm$|^ljm$/i.test(plat.replace(/\s/g, '')) && r.valor_usd != null && Number(r.valor_usd) !== 0) val = Math.round(Number(r.valor_usd) / 0.05);
     var match = canon(r.estudio_nombre) === canon(stName);
+    var imp = (r.fuente === 'importacion');   /* la fila importada manda sobre la automática (la importación reemplaza lo anterior) */
     var ex = dedup[key];
-    if (!ex) dedup[key] = { fecha: fecha, modelo_nombre: nom, estudio_nombre: stName || ((typeof _fabCanonEstudio === 'function') ? _fabCanonEstudio(r.estudio_nombre) : r.estudio_nombre), plataforma: plat, val: val, usd: r.valor_usd, m: m, est: match };
-    else if (match && !ex.est) dedup[key] = { fecha: fecha, modelo_nombre: nom, estudio_nombre: ex.estudio_nombre, plataforma: plat, val: val, usd: r.valor_usd, m: m, est: true };
+    if (!ex) dedup[key] = { fecha: fecha, modelo_nombre: nom, estudio_nombre: stName || ((typeof _fabCanonEstudio === 'function') ? _fabCanonEstudio(r.estudio_nombre) : r.estudio_nombre), plataforma: plat, val: val, usd: r.valor_usd, m: m, est: match, imp: imp };
+    else if (imp && !ex.imp) dedup[key] = { fecha: fecha, modelo_nombre: nom, estudio_nombre: ex.estudio_nombre, plataforma: plat, val: val, usd: r.valor_usd, m: m, est: match, imp: true };
+    else if (!imp && ex.imp) { /* se conserva la importada */ }
+    else if (match && !ex.est) dedup[key] = { fecha: fecha, modelo_nombre: nom, estudio_nombre: ex.estudio_nombre, plataforma: plat, val: val, usd: r.valor_usd, m: m, est: true, imp: imp };
     else if (match === ex.est && Math.abs(val) > Math.abs(ex.val)) { ex.val = val; ex.usd = r.valor_usd; ex.plataforma = plat; }
   });
   var out = [], n = 0;
@@ -26498,12 +26505,10 @@ function _e3dChartPlat(c, platList){
     <input id="admin-sol-search" type="text" placeholder="🔍 Buscar por empleado, tipo, descripción..." oninput="adminRenderSolicitudes()" style="flex:1;min-width:180px;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-family:Outfit,sans-serif">
     <select id="admin-sol-filtro-estado" onchange="adminRenderSolicitudes()" style="width:auto;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px">
       <option value="">Todos los estados</option>
-      <option value="pendiente">⏳ Pendientes</option>
-      <option value="en_proceso">🔄 En Proceso</option>
-      <option value="pendiente_aprobacion">🔍 Pend. Aprobación</option>
-      <option value="aprobado">✅ Aprobadas</option>
-      <option value="cerrado">🔒 Cerradas</option>
-      <option value="rechazado">❌ Rechazadas</option>
+      <option value="en_proceso">🔄 En proceso</option>
+      <option value="en_espera">⏸ En espera</option>
+      <option value="aprobado">✅ Aprobado</option>
+      <option value="rechazado">❌ Rechazado</option>
     </select>
     <select id="admin-sol-filtro-tipo" onchange="adminRenderSolicitudes()" style="width:auto;padding:7px 10px;background:var(--input-bg,rgba(255,255,255,.05));border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px">
       <option value="">Todos los tipos</option>
@@ -36956,6 +36961,7 @@ function _waNotificarEstadoInternal(sol, nuevoEstado, notasAdmin){
       en_ejecucion:        '🔧 *Solicitud EN EJECUCIÓN — Fornax Studios*\n\nHola '+nombre1+', tu solicitud de *'+tipo+'* está en ejecución.'+notas+solId+'\n\n👤 Responsable: '+resp,
       en_revision:         '🔍 *Solicitud EN REVISIÓN — Fornax Studios*\n\nHola '+nombre1+', tu solicitud de *'+tipo+'* está siendo revisada.'+notas+solId+'\n\n👤 Responsable: '+resp,
       revision:            '🔍 *Solicitud EN REVISIÓN — Fornax Studios*\n\nHola '+nombre1+', tu solicitud de *'+tipo+'* está en revisión.'+notas+solId+'\n\n👤 Responsable: '+resp,
+      en_espera:           '⏸ *Solicitud EN ESPERA — Fornax Studios*\n\nHola '+nombre1+', tu solicitud de *'+tipo+'* quedó *en espera*.'+notas+solId+'\n\n👤 Responsable: '+resp,
       info_adicional:      '💬 *Información Adicional Requerida — Fornax Studios*\n\nHola '+nombre1+', necesitamos más información sobre tu solicitud de *'+tipo+'*.'+notas+solId+'\n\n👤 Responsable: '+resp+'\n\nPor favor responde con los datos solicitados.',
       programada:          '📅 *Solicitud PROGRAMADA — Fornax Studios*\n\nHola '+nombre1+', tu solicitud de *'+tipo+'* ha sido programada para atención.'+notas+solId+'\n\n👤 Responsable: '+resp,
       pedido_realizado:    '🛒 *Pedido Realizado — Fornax Studios*\n\nHola '+nombre1+', el pedido de tu solicitud de *'+tipo+'* ya fue realizado.'+notas+solId+'\n\n👤 Responsable: '+resp,
@@ -37236,11 +37242,35 @@ var _solGestorEtiquetas = {
   onboarding_estudio:'Registro de Estudio Aliado', onboarding_modelo:'Registro de Modelo',
   modelo_flirt:'Modelo Flirt4Free', cuenta_flirt:'Modelo Flirt', implementos_oficina:'Implementos de Oficina', ahorro_retiro:'Retiro de Ahorro'
 };
+/* ═══ Estados unificados de solicitudes: En proceso · En espera · Aprobado · Rechazado ═══ */
+function _sol4Canon(s){
+  s=String(s||'').toLowerCase();
+  if(s==='rechazado'||s==='rechazada') return 'rechazado';
+  if(s==='aprobado'||s==='completada'||s==='completado'||s==='solucionado'||s==='cerrado'||s==='activo'||s==='vinculado') return 'aprobado';
+  if(s==='en_espera'||s==='info_adicional') return 'en_espera';
+  return 'en_proceso';
+}
+var _SOL4_INFO={
+  en_proceso:{label:'🔄 En proceso', color:'#0050A0',bg:'#E6F0FB'},
+  en_espera: {label:'⏸ En espera',  color:'#A06000',bg:'#FFF4E0'},
+  aprobado:  {label:'✅ Aprobado',   color:'#1E7145',bg:'#E8F5EE'},
+  rechazado: {label:'❌ Rechazado',  color:'#C00000',bg:'#FDECEC'}
+};
+function _sol4TilesHtml(sc, mk){
+  var stile='border-radius:14px;padding:16px 18px;cursor:pointer;box-shadow:0 2px 10px rgba(11,45,91,.06);border:1px solid ';
+  function t(k,col,bd,lbl){ return '<div style="background:var(--card);'+stile+bd+'" onclick="'+mk(k)+'"><div style="font-size:26px;font-weight:800;color:'+col+';font-variant-numeric:tabular-nums;line-height:1">'+(sc[k]||0)+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">'+lbl+'</div></div>'; }
+  return '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;max-width:100%;box-sizing:border-box">'
+    +t('en_proceso','#0050A0','rgba(96,165,250,.3)','🔄 En proceso')
+    +t('en_espera','#A06000','rgba(245,158,11,.3)','⏸ En espera')
+    +t('aprobado','#1E7145','rgba(52,211,153,.4)','✅ Aprobado')
+    +t('rechazado','#C00000','rgba(239,68,68,.3)','❌ Rechazado')
+    +'</div>';
+}
 var _solGestorEstadoColor = {
-  pendiente:'#A06000', aprobado:'#1E7145', rechazado:'#C00000', 'en proceso':'#0050A0', cerrado:'#4A6585'
+  pendiente:'#A06000', aprobado:'#1E7145', rechazado:'#C00000', 'en proceso':'#0050A0', 'en espera':'#A06000', cerrado:'#4A6585'
 };
 var _solGestorEstadoIcon = {
-  pendiente:'⏳', aprobado:'✅', rechazado:'❌', 'en proceso':'🔄', cerrado:'⬜'
+  pendiente:'⏳', aprobado:'✅', rechazado:'❌', 'en proceso':'🔄', 'en espera':'⏸', cerrado:'⬜'
 };
 
 async function solGestorInit(){
@@ -37296,7 +37326,7 @@ async function solGestorInit(){
   if(badgeEl){ badgeEl.textContent=''; badgeEl.style.display='none'; }
   try{ localStorage.setItem('jd_sol_visto_'+miNombre, Date.now().toString()); }catch(e){}
   /* Render */
-  var _pillBg = {pendiente:'#FFF4E0', aprobado:'#E8F5EE', rechazado:'#FDECEC', 'en proceso':'#E6F0FB', cerrado:'#EEF1F5'};
+  var _pillBg = {pendiente:'#FFF4E0', aprobado:'#E8F5EE', rechazado:'#FDECEC', 'en proceso':'#E6F0FB', 'en espera':'#FFF4E0', cerrado:'#EEF1F5'};
   function _escG(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   var html = '<div class="sg-rec">'
     + '<div class="sg-rec-h">'
@@ -37305,12 +37335,7 @@ async function solGestorInit(){
     + '</div><div>';
   rows.forEach(function(s){
     var estado = (s.estado||'pendiente').toLowerCase();
-    if(['pendiente','pendiente_creacion_perfil','nueva','borrador'].indexOf(estado)!==-1) estado='pendiente';
-    else if(['en_proceso','perfil_creado','en_revision','pedido_realizado','entrega_parcial','info_adicional','programada','en_ejecucion','solucion_parcial','pendiente_aprobacion'].indexOf(estado)!==-1) estado='en proceso';
-    else if(['aprobado','completada','solucionado','activo','vinculado'].indexOf(estado)!==-1) estado='aprobado';
-    else if(['rechazada'].indexOf(estado)!==-1) estado='rechazado';
-    else if(['inactivo'].indexOf(estado)!==-1) estado='cerrado';
-    else estado=estado.replace(/_/g,' ');
+    estado = ({en_proceso:'en proceso',en_espera:'en espera',aprobado:'aprobado',rechazado:'rechazado'})[_sol4Canon(estado)];
     var color  = _solGestorEstadoColor[estado]||'#4A6585';
     var bgp    = _pillBg[estado]||'#EEF1F5';
     var icon   = _solGestorEstadoIcon[estado]||'•';
@@ -37805,46 +37830,12 @@ function adminRenderSolicitudes(){
     en_ejecucion:             {label:'🔧 En Ejecución',      color:'#fb923c',bg:'rgba(251,146,60,.12)'},
     solucion_parcial:         {label:'🔨 Solución Parcial',  color:'#fbbf24',bg:'rgba(251,191,36,.12)'}
   };
-  function canonState(s){
-    if(s==='pendiente'||s==='pendiente_creacion_perfil') return 'pendiente';
-    if(s==='en_proceso'||s==='perfil_creado'||s==='en_revision'||s==='pedido_realizado'||s==='entrega_parcial'||s==='info_adicional'||s==='programada'||s==='en_ejecucion'||s==='solucion_parcial') return 'en_proceso';
-    if(s==='pendiente_aprobacion') return 'pendiente_aprobacion';
-    if(s==='aprobado'||s==='completada'||s==='solucionado') return 'aprobado';
-    if(s==='cerrado') return 'cerrado';
-    if(s==='rechazado'||s==='rechazada') return 'rechazado';
-    return s||'pendiente';
-  }
-  // Stats tiles — 6 estados unificados
-  var sc={pendiente:0,en_proceso:0,pendiente_aprobacion:0,aprobado:0,cerrado:0,rechazado:0};
+  function canonState(s){ return _sol4Canon(s); }
+  // Stats tiles — 4 estados unificados
+  var sc={en_proceso:0,en_espera:0,aprobado:0,rechazado:0};
   _admin_solicitudes_cache.forEach(function(r){ var c=canonState(r.estado); if(sc[c]!==undefined) sc[c]++; });
   if(statsDiv){
-    var stile='border-radius:10px;padding:16px 18px;cursor:pointer;border:1px solid ';
-    statsDiv.innerHTML='<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px;max-width:100%;box-sizing:border-box">'+
-      '<div style="background:var(--card);'+stile+'rgba(245,158,11,.3)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'pendiente\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#A06000;font-variant-numeric:tabular-nums;line-height:1">'+sc.pendiente+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">⏳ Pendientes</div>'+
-      '</div>'+
-      '<div style="background:var(--card);'+stile+'rgba(96,165,250,.3)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'en_proceso\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#0050A0;font-variant-numeric:tabular-nums;line-height:1">'+sc.en_proceso+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔄 En Proceso</div>'+
-      '</div>'+
-      '<div style="background:var(--card);'+stile+'rgba(249,115,22,.3)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'pendiente_aprobacion\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#f97316;font-variant-numeric:tabular-nums;line-height:1">'+sc.pendiente_aprobacion+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔍 Pend. Aprobación</div>'+
-      '</div>'+
-      '<div style="background:var(--card);'+stile+'rgba(52,211,153,.4)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'aprobado\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#007A50;font-variant-numeric:tabular-nums;line-height:1">'+sc.aprobado+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">✅ Aprobadas</div>'+
-      '</div>'+
-      '<div style="background:var(--card);'+stile+'rgba(148,163,184,.3)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'cerrado\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#94a3b8;font-variant-numeric:tabular-nums;line-height:1">'+sc.cerrado+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔒 Cerradas</div>'+
-      '</div>'+
-      '<div style="background:var(--card);'+stile+'rgba(239,68,68,.3)" onclick="document.getElementById(\'admin-sol-filtro-estado\').value=\'rechazado\';adminRenderSolicitudes()">'+
-        '<div style="font-size:26px;font-weight:800;color:#f87171;font-variant-numeric:tabular-nums;line-height:1">'+sc.rechazado+'</div>'+
-        '<div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">❌ Rechazadas</div>'+
-      '</div>'+
-    '</div>';
+    statsDiv.innerHTML=_sol4TilesHtml(sc,function(k){ return "document.getElementById('admin-sol-filtro-estado').value='"+k+"';adminRenderSolicitudes()"; });
   }
   // Filter rows
   var rows=_admin_solicitudes_cache.filter(function(r){
@@ -37866,7 +37857,7 @@ function adminRenderSolicitudes(){
     return true;
   });
   // Deduplicar onboarding por email — mostrar solo el proceso más avanzado por correo
-  var _adminStPri = {pendiente:1,en_proceso:2,pendiente_aprobacion:3,aprobado:4,cerrado:5,rechazado:6};
+  var _adminStPri = {en_proceso:2,en_espera:3,aprobado:4,rechazado:6};
   var _adminDupMap = {};
   var _adminNonDup = [];
   rows.forEach(function(r){
@@ -37891,7 +37882,7 @@ function adminRenderSolicitudes(){
     '<thead><tr>'+th+'Empleado</th>'+th+'Tipo</th>'+th+'Descripción</th>'+th+'Fecha</th>'+th+'Estado</th>'+th+'Acciones</th></tr></thead><tbody>';
   rows.forEach(function(r){
     var ec=canonState(r.estado);
-    var est=estadoInfo[r.estado]||estadoInfo.pendiente;
+    var est=_SOL4_INFO[ec]||_SOL4_INFO.en_proceso;
     var tipoL=tiposLabel[r.tipo]||r.tipo||'—';
     var montoStr=r.monto>0?'$'+Number(r.monto).toLocaleString('es-CO'):'—';
     var esOnboarding=(r.tipo==='onboarding_estudio'||r.tipo==='onboarding_modelo');
@@ -37912,11 +37903,9 @@ function adminRenderSolicitudes(){
           ' <button onclick="'+(r.tipo==='paginas'?'adminAprobarPaginas(\''+r.id+'\')':'adminResponderSolicitud(\''+r.id+'\',\'aprobado\')')+'" style="'+bs+'rgba(52,211,153,.35);background:rgba(52,211,153,.12);color:#34D399">'+(r.tipo==='paginas'?'🌐':'✅')+'</button>'+
           ' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'rechazado\')" style="'+bs+'rgba(239,68,68,.3);background:rgba(239,68,68,.08);color:#f87171">❌</button>';
       }
-    } else if(ec==='en_proceso' && !esOnboarding){
-      accionBtns+=' <button onclick="'+(r.tipo==='paginas'?'adminAprobarPaginas(\''+r.id+'\')':'adminResponderSolicitud(\''+r.id+'\',\'aprobado\')')+'" style="'+bs+'rgba(52,211,153,.35);background:rgba(52,211,153,.12);color:#34D399">'+(r.tipo==='paginas'?'🌐 Aprobar y Vincular':'✅ Aprobar')+'</button>'+
+    } else if((ec==='en_proceso'||ec==='en_espera') && !esOnboarding){
+      accionBtns+=(ec==='en_proceso'?_solPonerEnEsperaBtn(r.id,bs):'')+' <button onclick="'+(r.tipo==='paginas'?'adminAprobarPaginas(\''+r.id+'\')':'adminResponderSolicitud(\''+r.id+'\',\'aprobado\')')+'" style="'+bs+'rgba(52,211,153,.35);background:rgba(52,211,153,.12);color:#34D399">'+(r.tipo==='paginas'?'🌐 Aprobar y Vincular':'✅ Aprobar')+'</button>'+
         ' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'rechazado\')" style="'+bs+'rgba(239,68,68,.3);background:rgba(239,68,68,.08);color:#f87171">❌</button>';
-    } else if(ec==='aprobado' && !esOnboarding){
-      accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'cerrado\')" style="'+bs+'rgba(148,163,184,.4);background:rgba(148,163,184,.1);color:#94a3b8">🔒 Cerrar</button>';
     }
     // 🌐 Botón Reintentar Activación — solo como fallback para solicitudes paginas en estado 'aprobado'
     if(r.tipo==='paginas' && ec==='aprobado'){
@@ -38583,7 +38572,7 @@ async function adminSolToggleDetalle(id){
         {key:'cert_bancario',      alts:['certBanco','cert_banco'],   label:'Certificado Bancario',  oblig:true},
         {key:'rut',                alts:['rut'],                      label:'RUT',                   oblig:true},
         {key:'contrato',           alts:['contrato'],                 label:'Contrato Firmado',      oblig:true},
-        {key:'camara_comercio',    alts:['camara_comercio','camcom'], label:'Cámara de Comercio',    oblig:false},
+        {key:'camara_comercio',    alts:['camara_comercio','camcom'], label:'Cámara de Comercio',    oblig:true},
       ];
       var docsObj={};
       if(ent){
@@ -39604,6 +39593,7 @@ async function adminResponderSolicitud(solId, nuevoEstado){
     rechazado:  { msg:'❌ Solicitud rechazada', tipo:'warn' },
     rechazada:  { msg:'❌ Solicitud rechazada', tipo:'warn' },
     en_proceso: { msg:'🚀 Solicitud iniciada en proceso', tipo:'ok' },
+    en_espera:  { msg:'⏸ Solicitud en espera', tipo:'ok' },
     completada: { msg:'✅ Solicitud completada exitosamente', tipo:'ok' },
     solucionado:{ msg:'✅ Solicitud completada', tipo:'ok' },
     cerrado:    { msg:'✅ Solicitud cerrada', tipo:'ok' }
@@ -101867,10 +101857,11 @@ function rdCargarEstadisticas(opts) {
 
   function _estFetchPage(offset) {
     var url = _EST_SUPA_URL
-      + '?select=fecha%2Cmodelo_nombre%2Cestudio_nombre%2Cplataforma%2Cvalor%2Cvalor_usd'
+      + '?select=fecha%2Cmodelo_nombre%2Cestudio_nombre%2Cplataforma%2Cvalor%2Cvalor_usd%2Cfuente'
       + (desde ? '&fecha=gte.' + encodeURIComponent(desde) : '')
       + (hasta ? '&fecha=lte.' + encodeURIComponent(hasta) : '')
       + '&valor=neq.0'
+      + '&order=fecha.asc,modelo_nombre.asc,plataforma.asc,estudio_nombre.asc,valor.asc'
       + '&limit=' + _estPAGE
       + '&offset=' + offset;
 
@@ -101933,16 +101924,22 @@ function rdCargarEstadisticas(opts) {
           }
           var _estRef = esTodos ? ((_modStudio[nom] || '').toLowerCase()) : _estudioLow;
           var rowEstMatch = (r.estudio_nombre || '').trim().toLowerCase() === _estRef;
+          var _imp = (r.fuente === 'importacion');   // la fila importada manda sobre la automática
           if (!_dedupMap[key]) {
-            _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: rowEstMatch };
+            _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: rowEstMatch, _imp: _imp };
           } else {
             var ex = _dedupMap[key];
-            if (rowEstMatch && !ex._estMatch) {
+            if (_imp && !ex._imp) {
+              // el valor es el de la importación; el nombre de estudio se conserva si el de la fila anterior coincidía con el filtro
+              _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: (ex._estMatch && !rowEstMatch) ? ex.estudio_nombre : r.estudio_nombre, _estMatch: (ex._estMatch || rowEstMatch), _imp: true };
+            } else if (!_imp && ex._imp) {
+              // se conserva la importada
+            } else if (rowEstMatch && !ex._estMatch) {
               // La nueva fila es del estudio correcto y la existente no: reemplazar
-              _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: true };
+              _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: true, _imp: _imp };
             } else if (rowEstMatch === ex._estMatch && Math.abs(val) > Math.abs(ex.valor)) {
               // Ambas del mismo tipo de estudio: tomar la de mayor valor
-              _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: rowEstMatch };
+              _dedupMap[key] = { fecha: (r.fecha||'').slice(0,10), modelo_nombre: nom, plataforma: r.plataforma, valor: val, estudio_nombre: r.estudio_nombre, _estMatch: rowEstMatch, _imp: _imp };
             }
             // Si la existente es del estudio correcto y la nueva no: mantener la existente
           }
@@ -120747,6 +120744,7 @@ function escapeHtml(s) {
 
 /* ─── Limpiar formulario ─── */
 function cemLimpiarForm(){
+  window._cemExecDocs = {};
   var form = document.getElementById('cem-form');
   if(form) form.reset();
   // Ocultar campo personalizado de %
@@ -122243,17 +122241,20 @@ async function cemCrearRegistroYPerfil(datos){
     localEsts.unshift(localEstNuevo);
     try{ save(K.estudios, localEsts); }catch(e){}
     /* El estudio queda guardado en la nube (inactivo y en revisión) para que aparezca en la base del ejecutivo */
+    window._cemEstUpP = null;
     if(_esExecCrea && window._supaDb){
-      (function(){
+      window._cemEstUpP = (function(){
         var rst = Object.assign({}, localEstNuevo);
         var rid = rst.id, rn = rst.nombreAgencia, rp = rst.nombreReal, rnit = rst.documento;
         delete rst.id; delete rst.nombreAgencia; delete rst.nombreReal; delete rst.documento;
         var fila = { id: rid, nombre: rn, propietario: rp, nit: rnit, activo: false, ejecutivo_id: _execEmpId || null, datos_extra: rst };
-        window._supaDb.from('estudios').upsert(fila, {onConflict:'id'}).then(function(r){
+        return window._supaDb.from('estudios').upsert(fila, {onConflict:'id'}).then(function(r){
           if(r && r.error){
             console.warn('[CEM-EXEC] estudio con ejecutivo_id falló, reintentando sin FK:', r.error.message);
             var f2 = Object.assign({}, fila); delete f2.ejecutivo_id;
-            window._supaDb.from('estudios').upsert(f2, {onConflict:'id'}).then(function(r2){ if(r2 && r2.error) console.warn('[CEM-EXEC] estudio:', r2.error.message); });
+            return window._supaDb.from('estudios').upsert(f2, {onConflict:'id'}).then(function(r2){
+              if(r2 && r2.error){ console.warn('[CEM-EXEC] estudio:', r2.error.message); try{ toast('⚠️ El estudio quedó en la solicitud pero no se guardó en la base. El administrador lo creará al aprobar.','warn'); }catch(_){} }
+            });
           }
         });
       })();
@@ -122397,6 +122398,7 @@ async function cemCrearRegistroYPerfil(datos){
   // Refrescar vistas
   cemCargarMisRegistros();
   if(typeof execDbRenderFromSupabase === 'function') execDbRenderFromSupabase();
+  try{ await _cemExecSubirPendientes(); }catch(_eD){ console.warn('[CEM-EXEC] docs', _eD); }
   setTimeout(function(){ cemLimpiarForm(); }, 2000);
 }
 
@@ -123060,13 +123062,13 @@ async function cemSubirDoc(docKey, input){
       // Intentar actualizar datos_extra; si falla, usar notas
       var nuevoNotas = (_cemSolActual.notas||'').replace(/##CEM_JSON##[\s\S]*$/, '') + ' ##CEM_JSON##' + JSON.stringify(dxActual);
       var upd = { datos_extra: dxActual, notas: nuevoNotas };
-      if(todosOk) upd.estado = 'en_proceso';
+      if(todosOk && dxActual.flujo!=='aprobacion_acceso') upd.estado = 'en_proceso';
       var updRes = await _supaDb.from('jd_solicitudes_exec').update(upd).eq('id', _cemSolActual.id);
       if(updRes.error){
         console.error('[CEM Doc Upload] Error actualizando datos_extra:', updRes.error);
         // Fallback: actualizar solo notas
         var upd2 = { notas: nuevoNotas };
-        if(todosOk) upd2.estado = 'en_proceso';
+        if(todosOk && dxActual.flujo!=='aprobacion_acceso') upd2.estado = 'en_proceso';
         var updRes2 = await _supaDb.from('jd_solicitudes_exec').update(upd2).eq('id', _cemSolActual.id);
         if(updRes2.error){
           console.error('[CEM Doc Upload] Error fallback notas:', updRes2.error);
@@ -123118,9 +123120,9 @@ async function cemSubirDoc(docKey, input){
         console.log('[CEM Doc Upload] Sin entidad_id en datos_extra — solo guardado en solicitud');
       }
     }
-    if(todosOk) _cemSolActual.estado = 'en_proceso';
+    if(todosOk && dxActual.flujo!=='aprobacion_acceso') _cemSolActual.estado = 'en_proceso';
 
-    toast('✅ Documento cargado'+(todosOk?' · ¡Todos los obligatorios cargados! → EN REVISIÓN':''),'success');
+    toast('✅ Documento cargado'+(todosOk?' · ¡Todos los obligatorios cargados!':''),'success');
     cemRenderDocsUpload();
 
   }catch(err){
@@ -123874,9 +123876,92 @@ function cemGoStep(n){
   if(btnBack)   btnBack.style.visibility = n===1?'hidden':'visible';
   if(btnNext)   btnNext.style.display    = n===total?'none':'';
   if(btnSubmit) btnSubmit.style.display  = n===total?'':'none';
+  try{ _cemAplicarModoExec(); }catch(_eM){}
   var bar = document.getElementById('cem-wiz-bar');
   if(bar) bar.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+/* ─── Modo ejecutivo comercial: sin "Acceso al Sistema"; en su lugar, adjuntar documentos ─── */
+var _CEM_EXEC_DOCS=[
+  {key:'cedula_ambos_lados', label:'Cédula (ambos lados)'},
+  {key:'contrato',           label:'Contrato'},
+  {key:'rut',                label:'RUT'},
+  {key:'cert_bancario',      label:'Certificado bancario'},
+  {key:'camara_comercio',    label:'Cámara de Comercio'}
+];
+window._cemExecDocs = window._cemExecDocs || {};
+function _cemEsExec(){ return !!(typeof _jdCurrentUser!=='undefined' && _jdCurrentUser && _jdCurrentUser.rol==='ejecutivo'); }
+function _cemAplicarModoExec(){
+  var ex=_cemEsExec();
+  var a=document.getElementById('cem-acceso-section'), d=document.getElementById('cem-exec-docs-section');
+  if(a) a.style.display = ex?'none':'';
+  if(d) d.style.display = ex?'':'none';
+  var b=document.getElementById('cem-wiz-btn-4');
+  if(b){
+    var l=b.querySelector('.cem-wiz-lbl'), sb=b.querySelector('.cem-wiz-sub');
+    if(l) l.textContent = ex?'Documentos':'Acceso al Sistema';
+    if(sb) sb.textContent = ex?'Cédula, contrato, RUT…':'Cédula, portal';
+  }
+  if(ex) _cemExecDocsRender();
+}
+function _cemExecDocsRender(){
+  var c=document.getElementById('cem-exec-docs-list'); if(!c) return;
+  var h='';
+  _CEM_EXEC_DOCS.forEach(function(d){
+    var f=window._cemExecDocs[d.key];
+    h+='<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:8px;background:#FFFFFF;border:1px solid #DCE6F0;border-radius:10px">'
+      +'<div style="font-size:18px">'+(f?'✅':'📄')+'</div>'
+      +'<div style="flex:1;min-width:150px"><div style="font-size:13px;font-weight:700;color:#1F3864">'+d.label+'</div>'
+      +'<div style="font-size:11px;color:'+(f?'#1E7145':'#4A6585')+'">'+(f?String(f.name||'').replace(/</g,'&lt;'):'Sin adjuntar')+'</div></div>'
+      +(f?'<button type="button" onclick="_cemExecDocQuitar(\''+d.key+'\')" style="padding:6px 12px;background:#FDECEC;border:1px solid #F1B5B5;border-radius:7px;color:#C00000;font-size:11.5px;font-weight:700;cursor:pointer">Quitar</button>'
+         :'<label style="padding:6px 14px;background:#EEF4FC;border:1px solid #BFD3EA;border-radius:7px;color:#1F3864;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap"><input type="file" accept="image/*,.pdf" style="display:none" onchange="_cemExecDocElegir(\''+d.key+'\',this)">📎 Adjuntar</label>')
+      +'</div>';
+  });
+  c.innerHTML=h;
+}
+function _cemExecDocElegir(key,input){
+  var f=input&&input.files&&input.files[0]; if(!f) return;
+  if(f.size>8*1024*1024){ toast('⚠️ El archivo no debe superar 8 MB','warn'); return; }
+  window._cemExecDocs[key]=f; _cemExecDocsRender();
+}
+function _cemExecDocQuitar(key){ delete window._cemExecDocs[key]; _cemExecDocsRender(); }
+/* Sube los documentos adjuntados en el formulario, justo después de crear la solicitud */
+async function _cemExecSubirPendientes(){
+  var docs=window._cemExecDocs||{}; var keys=Object.keys(docs);
+  if(!keys.length) return;
+  if(!_cemSolActual || !_cemSolActual.id){ toast('⚠️ La solicitud se creó, pero los documentos no se pudieron subir. Adjúntelos desde Trazabilidad.','warn'); return; }
+  try{ if(window._cemEstUpP) await window._cemEstUpP; }catch(_){}
+  toast('⏳ Subiendo '+keys.length+' documento(s)…','info');
+  for(var i=0;i<keys.length;i++){
+    try{ await cemSubirDoc(keys[i], {files:[docs[keys[i]]]}); }catch(e){ console.warn('[CEM-EXEC] doc',keys[i],e); }
+  }
+  window._cemExecDocs={};
+}
+/* Re-subir un documento faltante desde la Trazabilidad (ejecutivo dueño de la solicitud) */
+function _execDocUpBtn(solId,key,url){
+  if(url) return '';
+  var esAdm=(typeof jdIsSuperAdmin==='function'&&jdIsSuperAdmin())||(_jdCurrentUser&&(_jdCurrentUser.rol==='admin'||_jdCurrentUser.rol==='superadmin'||_jdCurrentUser.rol==='super_admin'));
+  if(esAdm) return '';
+  return '<label style="padding:4px 9px;background:#EEF4FC;border:1px solid #BFD3EA;border-radius:6px;color:#1F3864;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0"><input type="file" accept="image/*,.pdf" style="display:none" onchange="execTrazSubirDoc(\''+solId+'\',\''+key+'\',this)">📎 Adjuntar</label>';
+}
+async function execTrazSubirDoc(solId,key,input){
+  var db=window._supaDb; if(!db||!input.files||!input.files[0]) return;
+  var q=await db.from('jd_solicitudes_exec').select('*').eq('id',String(solId)).maybeSingle();
+  if(!q||!q.data){ toast('No se encontró la solicitud','error'); return; }
+  _cemSolActual=q.data;
+  await cemSubirDoc(key,input);
+  var row=document.getElementById('exec-traz-det-'+solId);
+  if(row){ row.style.display='none'; try{ await execSolToggleDetalle(solId); }catch(_){} }
+}
+/* En espera: la solicitud queda detenida a la espera de alguna resolución (cualquier motivo) */
+async function solPonerEnEspera(solId){
+  var m=window.prompt('Motivo de la espera (opcional; se le informará al solicitante):','');
+  if(m===null) return;
+  var tmp=document.createElement('textarea'); tmp.id='admin-sol-resp-'+solId; tmp.style.display='none'; tmp.value=m; document.body.appendChild(tmp);
+  try{ await adminResponderSolicitud(solId,'en_espera'); }finally{ try{ tmp.remove(); }catch(_){} }
+  try{ if(typeof execTrazSolicitudesCargar==='function') execTrazSolicitudesCargar(); }catch(_){}
+}
+function _solPonerEnEsperaBtn(id,bs){ return ' <button onclick="solPonerEnEspera(\''+id+'\')" style="'+bs+'#E6D3A3;background:#FFF4E0;color:#A06000">⏸ En espera</button>'; }
+
 function cemWizardNext(){ var s=window._CEM_WIZ_STEP||1; if(s<4) cemGoStep(s+1); }
 function cemWizardBack(){ var s=window._CEM_WIZ_STEP||1; if(s>1) cemGoStep(s-1); }
 
@@ -128573,7 +128658,17 @@ async function vinculacionAprobar(tipo, id, nombre, solId){
     var _emailEntidad = _deCompleto.credencial_email || _deCompleto.email || _deCompleto.correo || null;
     var _ejecutivoNombre = _deCompleto.ejecutivo_nombre || _deCompleto.ejecutivo || (_solData&&_solData.ejecutivo_nombre) || '';
 
-    if(!_entExistente){
+    if(tipo==='estudio'){
+      // La tabla estudios no tiene columnas estado / estado_vinculacion: se activa con "activo" y el resto va en datos_extra.
+      // Si el registro aún no está en la nube, se crea a partir de la solicitud (con el ejecutivo asignado).
+      var _okEstAp = await _solicActualizarEntidad('estudio', id,
+        { estado_vinculacion:'ACTIVO', estado:'Activo', vinc_pend:'', fecha_aprobacion:now, aprobado_por:_aprobador, aprobado_rol:_aprobadorRol,
+          respuesta_superadmin:'APROBADO. '+(motivo||''), bienvenida_pendiente:true },
+        { activo:true }, Object.assign({}, _deCompleto, { ejecutivo_nombre: _ejecutivoNombre }));
+      if(!_okEstAp) console.warn('[VincAprobar] no se pudo activar el estudio en la nube');
+      try{ var _lsE = (typeof getEstudios==='function') ? getEstudios() : null;
+           if(_lsE){ var _ixE = _lsE.findIndex(function(x){ return String(x.id)===String(id); }); if(_ixE>-1){ _lsE[_ixE].estado='Activo'; _lsE[_ixE].vinc_pend=''; save(K.estudios, _lsE); } } }catch(_){}
+    } else if(!_entExistente){
       // ── 5a. Insertar nueva entidad ──────────────────────────────────────────
       var _deInsert = Object.assign({}, _deCompleto, {
         estado_vinculacion: 'ACTIVO',
@@ -131243,9 +131338,65 @@ window._impEnsayoFilas = function(rows){
   });
   return out;
 };
+/* Reemplazo al re-importar: al guardar una fecha + plataforma, lo anterior de esos modelos/estudios se borra y queda lo nuevo.
+   Alcance: misma fecha, misma plataforma (cualquier nombre equivalente) y (mismo modelo O mismo estudio de la importación).
+   Primero se guardan las filas nuevas; solo después se retiran las anteriores que ya no coinciden. */
+window._impReemplazarAnteriores = async function(filas){
+  var info={reemplazadas:0,sinPermiso:0,detalle:[]};
+  try{
+    var np=function(x){ try{ return (typeof _efac3fbNormPlat==='function' ? (_efac3fbNormPlat(x||'')||String(x||'').toLowerCase()) : String(x||'').toLowerCase()); }catch(e){ return String(x||'').toLowerCase(); } };
+    var grupos={};
+    (filas||[]).forEach(function(f){
+      var fe=String(f.fecha).slice(0,10), pn=np(f.plataforma), g=fe+'|'+pn;
+      var o=grupos[g]||(grupos[g]={fecha:fe,pn:pn,keys:{},modelos:{},estudios:{}});
+      o.keys[f.modelo_nombre+'|'+f.plataforma+'|'+f.estudio_nombre]=1; o.modelos[f.modelo_nombre]=1; o.estudios[f.estudio_nombre]=1;
+    });
+    var buscar=async function(o){
+      var out=[], off=0;
+      for(var g=0; g<20; g++){
+        var q=await _supaDb.from('fab_registros_diarios').select('fecha,modelo_nombre,estudio_nombre,plataforma,valor,valor_usd')
+          .eq('fecha',o.fecha).order('modelo_nombre',{ascending:true}).order('plataforma',{ascending:true}).order('estudio_nombre',{ascending:true}).range(off,off+999);
+        if(!q||q.error||!q.data) break;
+        out=out.concat(q.data);
+        if(q.data.length<1000) break;
+        off+=1000;
+      }
+      return out.filter(function(r){
+        if(np(r.plataforma)!==o.pn) return false;
+        if(!(Number(r.valor)||0) && !(Number(r.valor_usd)||0)) return false;
+        if(!(o.modelos[r.modelo_nombre] || o.estudios[r.estudio_nombre])) return false;
+        return !o.keys[r.modelo_nombre+'|'+r.plataforma+'|'+r.estudio_nombre];
+      });
+    };
+    var filtroFila=function(q,r){
+      q=q.eq('fecha',r.fecha).eq('modelo_nombre',r.modelo_nombre).eq('plataforma',r.plataforma);
+      return (r.estudio_nombre==null) ? q.is('estudio_nombre',null) : q.eq('estudio_nombre',r.estudio_nombre);
+    };
+    var gk=Object.keys(grupos);
+    for(var gi=0; gi<gk.length; gi++){
+      var o=grupos[gk[gi]];
+      var viejas=await buscar(o);
+      if(!viejas.length) continue;
+      window._impReemplazados=(window._impReemplazados||[]).concat(viejas);
+      console.log('[IMP] Reemplazando '+viejas.length+' registro(s) anteriores de '+o.fecha+' '+o.pn+':', JSON.stringify(viejas));
+      for(var v=0; v<viejas.length; v++){ try{ await filtroFila(_supaDb.from('fab_registros_diarios').delete(),viejas[v]); }catch(_d){} }
+      var quedan=await buscar(o);
+      if(quedan.length){
+        /* Si la base no permite borrar, se anulan (valor 0): Estadísticas ignora las filas en 0 */
+        for(var w=0; w<quedan.length; w++){ try{ await filtroFila(_supaDb.from('fab_registros_diarios').update({valor:0,valor_usd:null}),quedan[w]); }catch(_u){} }
+        var aun=await buscar(o);
+        info.sinPermiso+=aun.length;
+      }
+      info.reemplazadas+=viejas.length;
+      info.detalle.push(o.fecha+' '+o.pn+': '+viejas.length);
+    }
+  }catch(e){ console.warn('[IMP] reemplazo de anteriores:',e); }
+  return info;
+};
 window._impGuardarEnsayo = async function(rows){
-  var r={saved:0,failed:[],errors:[]};
+  var r={saved:0,failed:[],errors:[],reemplazadas:0};
   var filas=window._impEnsayoFilas(rows);
+  var okFilas=[];
   for(var i=0;i<filas.length;i+=50){
     var ch=filas.slice(i,i+50);
     var q=await _supaDb.from('fab_registros_diarios').upsert(ch,{onConflict:'fecha,modelo_nombre,plataforma,estudio_nombre'});
@@ -131257,7 +131408,16 @@ window._impGuardarEnsayo = async function(rows){
       }
     }
     if(q && q.error){ ch.forEach(function(x){r.failed.push(x);}); r.errors.push(q.error); }
-    else r.saved+=ch.length;
+    else { r.saved+=ch.length; okFilas=okFilas.concat(ch); }
+  }
+  /* Solo se retiran las filas anteriores de lo que se guardó con éxito */
+  if(okFilas.length){
+    var rp=await window._impReemplazarAnteriores(okFilas);
+    r.reemplazadas=rp.reemplazadas;
+    try{
+      if(rp.reemplazadas) toast('♻️ Se reemplazaron '+rp.reemplazadas+' registro(s) anteriores ('+rp.detalle.join(' · ')+')','info');
+      if(rp.sinPermiso) toast('⚠️ '+rp.sinPermiso+' registro(s) anteriores no se pudieron retirar; avísame para revisarlos','warn');
+    }catch(_t){}
   }
   try{ _efacRdCache={}; _efacRdPend={}; _efacLegCache={}; }catch(_c){}
   return r;
@@ -133645,8 +133805,8 @@ function _solicBotonesFlujo(sol, de, tipo, entId, nombre){
   if(!(typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin())) return '';
   var nm = String(nombre||'').replace(/['"\\<>]/g,'');
   var bs = 'padding:7px 14px;border:none;border-radius:7px;font-size:12px;font-weight:800;cursor:pointer;font-family:Outfit,sans-serif;';
-  if(sol.estado==='pendiente_creacion_perfil'){
-    return '<button onclick="solicAprobarCreacion(\''+sol.id+'\',\''+entId+'\',\''+tipo+'\')" style="'+bs+'background:#1E7145;color:#fff">✅ Aprobar solicitud</button>'
+  if(sol.estado==='pendiente_creacion_perfil' || (sol.estado==='en_espera' && !de.acceso_pendiente)){
+    return (sol.estado==='pendiente_creacion_perfil'?_solPonerEnEsperaBtn(sol.id,bs.replace(/border:none;/,'border:1px solid ')):'') + '<button onclick="solicAprobarCreacion(\''+sol.id+'\',\''+entId+'\',\''+tipo+'\')" style="'+bs+'background:#1E7145;color:#fff">✅ Aprobar solicitud</button>'
          + '<button onclick="solicRechazarCreacion(\''+sol.id+'\',\''+entId+'\',\''+tipo+'\')" style="'+bs+'background:rgba(192,0,0,.1);color:#C00000;border:1px solid rgba(192,0,0,.3)">✖ Rechazar</button>';
   }
   if(sol.estado==='en_proceso' && String(de.estado_vinculacion||'').indexOf('FALTA ACCESO')!==-1){
@@ -133684,9 +133844,14 @@ async function solicAprobarCreacion(solId, entId, tipo){
   var db = window._supaDb; if(!db){ toast('Sin conexión','error'); return; }
   var q = await db.from('jd_solicitudes_exec').select('*').eq('id', String(solId)).maybeSingle();
   var sol = q && q.data; if(!sol){ toast('No se encontró la solicitud','error'); return; }
-  if(sol.estado!=='pendiente_creacion_perfil'){ toast('Esta solicitud ya fue gestionada','warn'); return; }
+  if(sol.estado!=='pendiente_creacion_perfil' && sol.estado!=='en_espera'){ toast('Esta solicitud ya fue gestionada','warn'); return; }
   var de = (typeof cemGetDatosExtra==='function') ? cemGetDatosExtra(sol) : (sol.datos_extra||{});
   var nombre = tipo==='estudio' ? (de.estudio_nombre||de.manager_nombre||'el estudio') : (de.modelo_alias||de.modelo_nombre||'la modelo');
+  /* Para aprobar deben estar adjuntos todos los documentos */
+  var _reqDocs=[['cedula_ambos_lados','Cédula'],['contrato','Contrato'],['rut','RUT'],['cert_bancario','Certificado bancario'],['camara_comercio','Cámara de Comercio']];
+  var _dd=de.documentos||{}, _dst=de.doc_estados||{}, _dcg=de.documentos_cargados||{};
+  var _falt=_reqDocs.filter(function(p){ return !(_dd[p[0]] || (_dst[p[0]]&&_dst[p[0]].url) || _dcg[p[0]]); }).map(function(p){ return p[1]; });
+  if(_falt.length){ toast('⚠️ No se puede aprobar: faltan documentos ('+_falt.join(', ')+'). El ejecutivo debe adjuntarlos.','warn'); return; }
   if(!window.confirm('¿Aprobar el registro de '+nombre+'?\n\nDespués podrás crear su acceso en Usuarios y Accesos.')) return;
   var ahora = new Date().toISOString();
   var quien = (_jdCurrentUser && (_jdCurrentUser.nombre||_jdCurrentUser.email)) || 'Superadmin';
@@ -133800,7 +133965,13 @@ async function execTrazSolicitudesCargar(){
   var rows = [];
   try{
     var query = db.from('jd_solicitudes_exec').select('*').order('fecha_solicitud',{ascending:false}).limit(500);
-    if(execNombre){ query = query.eq('ejecutivo_nombre', execNombre); }
+    // Administración ve las solicitudes de TODOS los ejecutivos; cada ejecutivo, solo las suyas
+    var _rolTz = (typeof _jdCurrentUser!=='undefined' && _jdCurrentUser) ? String(_jdCurrentUser.rol||'') : '';
+    var _verTodasTz = (typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()) || _rolTz==='superadmin' || _rolTz==='super_admin' || _rolTz==='admin';
+    window._execTrazVerTodas = !!_verTodasTz;
+    var _subTz = document.querySelector('#page-exec-mis-vinculos .efac3-banner-sub');
+    if(_subTz) _subTz.textContent = _verTodasTz ? 'Solicitudes de todos los ejecutivos · Seguimiento completo del estado y proceso' : 'Todas tus solicitudes enviadas · Seguimiento completo del estado y proceso';
+    if(execNombre && !_verTodasTz){ query = query.eq('ejecutivo_nombre', execNombre); }
     var { data, error } = await query;
     if(!error) rows = data||[];
   }catch(e){ console.error('[execTrazCargar]',e); }
@@ -133838,29 +134009,12 @@ function execTrazSolicitudesRender(){
     en_ejecucion:           {label:'🔧 En Ejecución',     color:'#C55A11',bg:'#FDEFE3'},
     solucion_parcial:       {label:'🔨 Solución Parcial', color:'#A06000',bg:'#FFF4E0'}
   };
-  function canonState(s){
-    if(!s) return 'pendiente';
-    if(s==='pendiente'||s==='pendiente_creacion_perfil'||s==='nueva'||s==='borrador') return 'pendiente';
-    if(s==='en_proceso'||s==='perfil_creado'||s==='en_revision'||s==='pedido_realizado'||s==='entrega_parcial'||s==='info_adicional'||s==='programada'||s==='en_ejecucion'||s==='solucion_parcial') return 'en_proceso';
-    if(s==='pendiente_aprobacion') return 'pendiente_aprobacion';
-    if(s==='aprobado'||s==='completada'||s==='solucionado'||s==='activo'||s==='vinculado') return 'aprobado';
-    if(s==='cerrado'||s==='inactivo') return 'cerrado';
-    if(s==='rechazado'||s==='rechazada') return 'rechazado';
-    return 'pendiente'; // fallback: cualquier estado desconocido cuenta como pendiente
-  }
+  function canonState(s){ return _sol4Canon(s); }
   // Stats tiles
-  var sc={pendiente:0,en_proceso:0,pendiente_aprobacion:0,aprobado:0,cerrado:0,rechazado:0};
-  _exec_traz_cache.forEach(function(r){ var c=canonState(r.estado); if(sc[c]!==undefined) sc[c]++; else sc.pendiente++; });
+  var sc={en_proceso:0,en_espera:0,aprobado:0,rechazado:0};
+  _exec_traz_cache.forEach(function(r){ var c=canonState(r.estado); if(sc[c]!==undefined) sc[c]++; });
   if(statsDiv){
-    var stile='border-radius:14px;padding:16px 18px;cursor:pointer;box-shadow:0 2px 10px rgba(11,45,91,.06);border:1px solid ';
-    statsDiv.innerHTML='<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:18px;max-width:100%;box-sizing:border-box">'+
-      '<div style="background:var(--card);'+stile+'rgba(245,158,11,.3)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'pendiente\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#A06000;font-variant-numeric:tabular-nums;line-height:1">'+sc.pendiente+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">⏳ Pendientes</div></div>'+
-      '<div style="background:var(--card);'+stile+'rgba(96,165,250,.3)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'en_proceso\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#0050A0;font-variant-numeric:tabular-nums;line-height:1">'+sc.en_proceso+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔄 En Proceso</div></div>'+
-      '<div style="background:var(--card);'+stile+'rgba(249,115,22,.3)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'pendiente_aprobacion\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#C55A11;font-variant-numeric:tabular-nums;line-height:1">'+sc.pendiente_aprobacion+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔍 Pend. Aprobación</div></div>'+
-      '<div style="background:var(--card);'+stile+'rgba(52,211,153,.4)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'aprobado\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#007A50;font-variant-numeric:tabular-nums;line-height:1">'+sc.aprobado+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">✅ Aprobadas</div></div>'+
-      '<div style="background:var(--card);'+stile+'rgba(148,163,184,.3)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'cerrado\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#4A6585;font-variant-numeric:tabular-nums;line-height:1">'+sc.cerrado+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">🔒 Cerradas</div></div>'+
-      '<div style="background:var(--card);'+stile+'rgba(239,68,68,.3)" onclick="var s=document.getElementById(\'exec-vinc-filtro-estado\');if(s){s.value=\'rechazado\';}execTrazSolicitudesRender()"><div style="font-size:26px;font-weight:800;color:#C00000;font-variant-numeric:tabular-nums;line-height:1">'+sc.rechazado+'</div><div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:5px">❌ Rechazadas</div></div>'+
-    '</div>';
+    statsDiv.innerHTML=_sol4TilesHtml(sc,function(k){ return "var s=document.getElementById('exec-vinc-filtro-estado');if(s){s.value=s.value==='"+k+"'?'':'"+k+"';}execTrazSolicitudesRender()"; });
   }
   // Filter rows
   var rows=_exec_traz_cache.filter(function(r){
@@ -133884,7 +134038,7 @@ function execTrazSolicitudesRender(){
     '<thead><tr>'+th+'Tipo</th>'+th+'Descripción</th>'+th+'Fecha</th>'+th+'Estado</th>'+th+'Acciones</th></tr></thead><tbody>';
   rows.forEach(function(r){
     var ec=canonState(r.estado);
-    var est=estadoInfo[r.estado]||estadoInfo.pendiente;
+    var est=_SOL4_INFO[ec]||_SOL4_INFO.en_proceso;
     var tipoL=tiposLabel[r.tipo]||r.tipo||'—';
     var esOnboarding=r.tipo==='onboarding_estudio'||r.tipo==='onboarding_modelo';
     var descRaw=r.descripcion||'';
@@ -133903,7 +134057,7 @@ function execTrazSolicitudesRender(){
     // Botones de gestión para superadmin/admin
     var _isSAT = (typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()) || (_jdCurrentUser&&(_jdCurrentUser.rol==='superadmin'||_jdCurrentUser.rol==='super_admin'||_jdCurrentUser.rol==='admin'));
     if(_isSAT && !esOnboarding){
-      if(ec==='pendiente'||ec==='en_proceso'){
+      if(ec==='en_proceso'||ec==='en_espera'){
         if(r.tipo==='paginas'){
           accionBtns+=' <button onclick="adminAprobarPaginas(\''+r.id+'\')" style="'+bs+'#9FD3B5;background:#E8F5EE;color:#1E7145">🌐 Aprobar y Vincular</button>';
         } else if(r.tipo==='modelo_flirt'){
@@ -133912,8 +134066,7 @@ function execTrazSolicitudesRender(){
           accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'aprobado\')" style="'+bs+'#9FD3B5;background:#E8F5EE;color:#1E7145">✅ Aprobar</button>';
         }
         accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'rechazado\')" style="'+bs+'#F1B5B5;background:#FDECEC;color:#C00000">❌ Rechazar</button>';
-      } else if(ec==='aprobado'){
-        accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'cerrado\')" style="'+bs+'#C5CFDB;background:#EEF1F5;color:#4A6585">🔒 Cerrar</button>';
+        if(ec==='en_proceso') accionBtns+=_solPonerEnEsperaBtn(r.id,bs);
       }
     }
     if(_isSAT && esOnboarding){
@@ -133921,11 +134074,16 @@ function execTrazSolicitudesRender(){
       var _eidAT=_deAT.entidad_id||'';
       var _tipAT=r.tipo.replace('onboarding_','');
       var _nomAT=(_deAT.estudio_razon||_deAT.estudio_nombre||_deAT.modelo_alias||_deAT.modelo_nombre||_deAT.manager_nombre||'—').replace(/'/g,'');
-      if(ec==='pendiente'||ec==='en_proceso'||ec==='perfil_creado'||ec==='pendiente_aprobacion'){
+      var _deFlujo = (typeof cemGetDatosExtra==='function') ? cemGetDatosExtra(r) : _deAT;
+      var _bfNuevo = (typeof _solicBotonesFlujo==='function') ? _solicBotonesFlujo(r, _deFlujo||_deAT, _tipAT, _eidAT||(_deFlujo&&_deFlujo.entidad_id)||'', _nomAT) : '';
+      if(_bfNuevo){
+        accionBtns+=' '+_bfNuevo;
+      } else if(typeof _solicFlujoNuevo==='function' && _solicFlujoNuevo(_deFlujo||_deAT)){
+        /* flujo nuevo ya gestionado: la aprobación y el acceso se hacen desde sus propios pasos */
+      } else if(ec==='en_proceso'||ec==='en_espera'){
         accionBtns+=' <button onclick="vinculacionAprobar(\''+_tipAT+'\',\''+_eidAT+'\',\''+_nomAT+'\',\''+r.id+'\')" style="'+bs+'#9FD3B5;background:#E8F5EE;color:#1E7145">✅ Aprobar</button>';
         accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'rechazado\')" style="'+bs+'#F1B5B5;background:#FDECEC;color:#C00000">❌ Rechazar</button>';
-      } else if(ec==='aprobado'){
-        accionBtns+=' <button onclick="adminResponderSolicitud(\''+r.id+'\',\'cerrado\')" style="'+bs+'#C5CFDB;background:#EEF1F5;color:#4A6585">🔒 Cerrar</button>';
+        if(ec==='en_proceso') accionBtns+=_solPonerEnEsperaBtn(r.id,bs);
       }
     }
     // Onboarding preview
@@ -134204,7 +134362,8 @@ function execTrazSolicitudesRender(){
     html+=
       '<tr id="exec-traz-row-'+r.id+'" style="border-bottom:1px solid #E6EEF7;transition:background .1s" onmouseover="this.style.background=\'#EEF4FC\'" onmouseout="this.style.background=\'\'">'+
         td+'font-size:12.5px;font-weight:800;color:#1F3864">'+tipoL+'</td>'+
-        td+'font-size:12.5px;color:#4A6585;max-width:260px" title="'+desc.replace(/"/g,"'")+'">'+descTrunc+'</td>'+
+        td+'font-size:12.5px;color:#4A6585;max-width:260px" title="'+desc.replace(/"/g,"'")+'">'+descTrunc+
+          (window._execTrazVerTodas && r.ejecutivo_nombre ? '<div style="font-size:11px;font-weight:700;color:#2E5FA3;margin-top:3px">Ejecutivo: '+String(r.ejecutivo_nombre).replace(/</g,'&lt;')+'</div>' : '')+'</td>'+
         td+'font-size:12px;color:#4A6585;text-align:center;white-space:nowrap">'+r.fecha_solicitud+'</td>'+
         td+'text-align:center"><span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:'+est.bg+';color:'+est.color+';white-space:nowrap">'+est.label+'</span></td>'+
         td+'text-align:center;white-space:nowrap">'+accionBtns+'</td>'+
@@ -134334,7 +134493,7 @@ async function execSolToggleDetalle(id){
         {key:'cert_bancario',alts:['certBanco','cert_banco'],label:'Certificado Bancario',oblig:true},
         {key:'rut',alts:['rut'],label:'RUT',oblig:true},
         {key:'contrato',alts:['contrato'],label:'Contrato Firmado',oblig:true},
-        {key:'camara_comercio',alts:['camara_comercio','camcom'],label:'Cámara de Comercio',oblig:false},
+        {key:'camara_comercio',alts:['camara_comercio','camcom'],label:'Cámara de Comercio',oblig:true},
       ];
       var _dc=ent.documentos_cargados||{};
       var _ded=ent.datos_extra||{};
@@ -134604,7 +134763,7 @@ async function execSolToggleDetalle(id){
               '</div>'+
               _hiloHtml+
             '</div>'+
-            (url?'<a href="'+url+'" target="_blank" style="padding:4px 8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);border-radius:6px;color:#0050A0;font-size:10.5px;font-weight:700;text-decoration:none;white-space:nowrap;flex-shrink:0">📎 Ver</a>':'')+
+            (url?'<a href="'+url+'" target="_blank" style="padding:4px 8px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);border-radius:6px;color:#0050A0;font-size:10.5px;font-weight:700;text-decoration:none;white-space:nowrap;flex-shrink:0">📎 Ver</a>':'')+_execDocUpBtn(id,d.key,url)+
           '</div>'+
         '</div>';
       });

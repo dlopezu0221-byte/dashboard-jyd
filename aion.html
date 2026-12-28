@@ -36955,7 +36955,7 @@ function solObtenerResponsable2(tipo){
   if(!cfg || !cfg.responsable2_usuario_id) return null;
   return { id: cfg.responsable2_usuario_id, nombre: cfg.responsable2_nombre||'', telefono: cfg.responsable2_telefono||'' };
 }
-function solInvalidarTiposCache(){ _solTiposConfigCache = null; _solTiposConfigLoading = false; }
+function solInvalidarTiposCache(){ _solTiposConfigCache = null; _solTiposConfigLoading = false; try{ _solRespCache = null; }catch(_){} }
 async function _waNotificarAdmins(mensaje){
   if(!_supaDb) return;
   /* v6.89: recargar config desde Supabase antes de cada notificación (evita cache obsoleto) */
@@ -37665,7 +37665,7 @@ async function solGestorInit(){
   solCargarTiposConfig().catch(function(){});
   /* v7.00: mostrar panel de admin para admin/super_admin */
   var adminPanelEl = document.getElementById('sol-gestor-admin-panel');
-  var esAdmin = _jdCurrentUser.rol==='admin' || jdIsSuperAdmin();
+  var esAdmin = _jdCurrentUser.rol==='admin' || jdIsSuperAdmin() || !!(window._solRespUltimos && window._solRespUltimos.length);
   if(adminPanelEl){
     if(esAdmin){
       adminPanelEl.style.display='block';
@@ -38148,6 +38148,106 @@ async function adminBorrarTodasSolicitudes(){
   }
 }
 
+/* ════════════════════════════════════════════════════════════════
+   RESPONSABLES → TRAZABILIDAD EN SU PROPIO PERFIL
+   Quien el Super Admin elige como Responsable 1 o 2 de un tipo de solicitud (pestaña «Responsables»)
+   ve y administra esa Trazabilidad en su menú, sin importar su rol, y solo las solicitudes de sus tipos
+   (o las que ya traen su nombre como responsable). El Super Admin / Gerencia siguen viendo todas.
+   ════════════════════════════════════════════════════════════════ */
+var _solRespCache = null;      /* { t:ms, tipos:[tipo_key,…] } */
+function _solRespNorm(x){ try{ return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }catch(_){ return String(x||'').toLowerCase().trim(); } }
+function _solRespUsuario(){ try{ return (typeof _jdCurrentUser!=='undefined') ? _jdCurrentUser : null; }catch(_){ return null; } }
+function _solRespEsSuper(){ try{ return !!(typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin()); }catch(_){ return false; } }
+/* Tipos de solicitud de los que la persona con la sesión abierta es Responsable 1 o 2 */
+async function _solRespCargar(force){
+  var u = _solRespUsuario();
+  if(!u || !u.id) return [];
+  if(!force && _solRespCache && (Date.now()-_solRespCache.t) < 60000) return _solRespCache.tipos;
+  var tipos = null;
+  try{
+    if(window._supaDb){
+      var r = await window._supaDb.rpc('obtener_tipos_config');
+      var data = r && r.data;
+      if(data && data.length){
+        tipos = [];
+        var uid = String(u.id), nom = _solRespNorm(u.nombre||u.name);
+        data.forEach(function(t){
+          var m1 = !!(t.responsable_usuario_id && String(t.responsable_usuario_id)===uid);
+          var m2 = !!(t.responsable2_usuario_id && String(t.responsable2_usuario_id)===uid);
+          if(!(m1||m2) && nom){ m1 = _solRespNorm(t.responsable_nombre)===nom; m2 = _solRespNorm(t.responsable2_nombre)===nom; }
+          if((m1||m2) && tipos.indexOf(t.tipo_key)===-1) tipos.push(t.tipo_key);
+        });
+      }
+    }
+  }catch(e){ console.warn('[RESP] no se pudo leer la configuración de responsables:', e && (e.message||e)); }
+  if(tipos===null) tipos = _solRespCache ? _solRespCache.tipos : [];   /* sin respuesta: se conserva lo último conocido */
+  _solRespCache = { t:Date.now(), tipos:tipos };
+  window._solRespUltimos = tipos.slice();
+  return tipos;
+}
+/* Condición de la consulta: lo asignado a la persona o de los tipos que le corresponden */
+function _solRespOr(uid, tipos){
+  var o = 'responsable_id.eq.'+uid+',responsable2_id.eq.'+uid;
+  var t = (tipos||[]).filter(function(x){ return /^[a-z0-9_]+$/i.test(String(x)); });
+  if(t.length) o += ',tipo.in.('+t.join(',')+')';
+  return o;
+}
+function solRespIr(){ try{ if(window._jdQuitPages) delete window._jdQuitPages['solicitudes-ejecutivos']; }catch(_){} goPage('solicitudes-ejecutivos'); }
+/* Dibuja (o retira) el acceso «Trazabilidad de Solicitudes» en el menú de quien es responsable */
+function _solRespInyectarNav(tipos){
+  var u = _solRespUsuario();
+  var old = document.getElementById('nav-resp-traz-item'); if(old) old.remove();
+  if(!u || _solRespEsSuper()) return;
+  var rol = _accRol(u.rol);
+  if(rol==='modelo' || rol==='estudio') return;
+  tipos = tipos || window._solRespUltimos || [];
+  if(!tipos.length) return;
+  window._jdExtraPages = window._jdExtraPages || {};
+  window._jdExtraPages['solicitudes-ejecutivos'] = 1;
+  try{ if(window._jdQuitPages) delete window._jdQuitPages['solicitudes-ejecutivos']; }catch(_){}
+  var cont = document.getElementById('nav-extra-group'); if(!cont) return;
+  var navEl = document.querySelector('#sidebar nav');
+  if(rol!=='ejecutivo' && navEl){
+    var mg = document.getElementById('nav-monitor-group');
+    if(rol==='monitor' && mg && mg.parentNode===navEl){ if(cont.previousElementSibling!==mg) navEl.insertBefore(cont, mg.nextSibling); }
+    else if(cont.parentNode!==navEl) navEl.appendChild(cont);
+  }
+  if(!cont.children.length){
+    cont.innerHTML = '<div class="nav-group-hdr" style="display:block;cursor:default;opacity:.8"><span>RESPONSABLE DE SOLICITUDES</span></div>';
+  }
+  var d = document.createElement('div');
+  d.id = 'nav-resp-traz-item';
+  d.className = 'nav-item nav-sub';
+  d.setAttribute('onclick','solRespIr()');
+  d.setAttribute('title','Eres responsable de estas solicitudes: '+tipos.map(function(k){ return (typeof _solGestorEtiquetas!=='undefined' && _solGestorEtiquetas[k]) || k; }).join(', '));
+  d.style.cssText = 'display:flex;font-weight:700;cursor:pointer;align-items:center';
+  d.innerHTML = '<span class="ico">📋</span>Trazabilidad de Solicitudes<span id="resp-sol-badge" style="display:none;margin-left:auto;background:#C00000;color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:800"></span>';
+  cont.appendChild(d);
+  cont.style.display = 'block';
+  try{ if(window._jdIconosNavAplicar) window._jdIconosNavAplicar(); }catch(_ic){}
+  try{ if(currentPage==='solicitudes-ejecutivos') d.classList.add('active'); }catch(_a){}
+  try{ adminActualizarBadgeSolicitudes(); }catch(_b){}
+}
+async function _solRespAplicar(force){
+  var u = _solRespUsuario();
+  if(!u || _solRespEsSuper()) return;
+  var antes = JSON.stringify(window._solRespUltimos||[]);
+  var tipos = await _solRespCargar(force);
+  if(force || JSON.stringify(tipos)!==antes || !document.getElementById('nav-resp-traz-item')) _solRespInyectarNav(tipos);
+}
+/* Cada vez que se rearma el menú por permisos, se vuelve a dar el acceso a los responsables (y se revisa cada 5 minutos si cambió la configuración) */
+(function(){
+  if(typeof _jdSeccionesAplicar!=='function' || _jdSeccionesAplicar._respW) return;
+  var base = _jdSeccionesAplicar;
+  _jdSeccionesAplicar = function(){
+    var r = base.apply(this, arguments);
+    try{ _solRespInyectarNav(window._solRespUltimos||[]); _solRespAplicar(false); }catch(e){ console.warn('[RESP] menú', e); }
+    return r;
+  };
+  _jdSeccionesAplicar._respW = true;
+  if(!window._solRespTimer){ window._solRespTimer = setInterval(function(){ if(!document.hidden){ try{ _solRespAplicar(true); }catch(_){} } }, 300000); }
+})();
+
 async function adminCargarSolicitudes(silencioso){
   if(!silencioso) window._solSfCache = {};
   var container = document.getElementById('admin-sol-container');
@@ -38155,13 +38255,19 @@ async function adminCargarSolicitudes(silencioso){
 
   var rows = [];
   var supaOk = false;
+  /* Quien no es Super Admin ve solo lo que le corresponde como responsable (1 o 2): lo asignado a su nombre o de los tipos que tiene a cargo */
+  var _soloMias = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespEsSuper());
+  var _misTipos = _soloMias ? await _solRespCargar(true) : [];
+  try{
+    /* El Super Admin conserva todos los botones; a los demás se les retira el de borrar todo */
+    document.querySelectorAll('#page-solicitudes-ejecutivos button[onclick*="adminBorrarTodasSolicitudes"]').forEach(function(b){ b.style.display = _solRespEsSuper() ? '' : 'none'; });
+  }catch(_bb){}
   try{
     if(_supaDb){
       var query = _supaDb.from('jd_solicitudes_exec').select('*').order('fecha_solicitud',{ascending:false}).limit(500);
-      /* v7.00: admin solo ve sus solicitudes asignadas (resp1 o resp2); super_admin ve todas */
-      if(_jdCurrentUser && _jdCurrentUser.rol === 'admin' && _jdCurrentUser.id){
-        var _uid = _jdCurrentUser.id;
-        query = query.or('responsable_id.eq.'+_uid+',responsable2_id.eq.'+_uid);
+      /* v7.00 + responsables: solo lo asignado (resp1 o resp2) o de sus tipos; el Super Admin ve todas */
+      if(_soloMias){
+        query = query.or(_solRespOr(_jdCurrentUser.id, _misTipos));
       }
       var { data, error } = await query;
       if(!error){ rows = data||[]; supaOk = true; }
@@ -38171,10 +38277,10 @@ async function adminCargarSolicitudes(silencioso){
   // Solo usar localStorage si Supabase no respondió (sin conexión)
   if(!supaOk){
     rows = _solGetLocal().sort(function(a,b){ return (b.fecha_solicitud||'').localeCompare(a.fecha_solicitud||''); });
-    /* Filtrar por responsable_id/responsable2_id si es admin */
-    if(_jdCurrentUser && _jdCurrentUser.rol === 'admin' && _jdCurrentUser.id){
+    /* Filtrar por responsable_id/responsable2_id o por los tipos a cargo */
+    if(_soloMias){
       var _uid2 = _jdCurrentUser.id;
-      rows = rows.filter(function(r){ return r.responsable_id === _uid2 || r.responsable2_id === _uid2; });
+      rows = rows.filter(function(r){ return r.responsable_id === _uid2 || r.responsable2_id === _uid2 || _misTipos.indexOf(r.tipo)!==-1; });
     }
   }
 
@@ -40754,17 +40860,24 @@ async function adminActualizarBadgeSolicitudes(){
   try{
     if(_supaDb){
       /* v7.00: admin solo cuenta sus asignadas; super_admin cuenta todas */
-      var isAdmin = _jdCurrentUser && _jdCurrentUser.rol === 'admin';
-      var userId  = isAdmin && _jdCurrentUser.id ? _jdCurrentUser.id : null;
+      var isAdmin = !!(_jdCurrentUser && _jdCurrentUser.id && !_solRespEsSuper());   /* admin o responsable: solo lo suyo */
+      var userId  = isAdmin ? _jdCurrentUser.id : null;
+      var _misT   = isAdmin ? await _solRespCargar(false) : [];
       // Contar pendientes normales
       var q1 = _supaDb.from('jd_solicitudes_exec').select('id',{count:'exact',head:true}).eq('estado','pendiente');
-      if(userId) q1 = q1.or('responsable_id.eq.'+userId+',responsable2_id.eq.'+userId);
+      if(userId) q1 = q1.or(_solRespOr(userId, _misT));
       var { count: c1 } = await q1;
       pendientes = (c1||0);
-      // Contar pendiente_creacion_perfil (vinculación CEM) — solo super_admin
+      // Contar pendiente_creacion_perfil (vinculación CEM): el Super Admin todas; el responsable, las de sus tipos
       if(!isAdmin){
         var { count: c2 } = await _supaDb.from('jd_solicitudes_exec').select('id',{count:'exact',head:true}).eq('estado','pendiente_creacion_perfil');
         pendientesVinc = (c2||0);
+      } else {
+        var _tOn = _misT.filter(function(k){ return k==='onboarding_estudio' || k==='onboarding_modelo'; });
+        if(_tOn.length){
+          var { count: c3 } = await _supaDb.from('jd_solicitudes_exec').select('id',{count:'exact',head:true}).eq('estado','pendiente_creacion_perfil').in('tipo',_tOn);
+          pendientesVinc = (c3||0);
+        }
       }
     }
   }catch(e){}
@@ -40785,6 +40898,8 @@ async function adminActualizarBadgeSolicitudes(){
   }catch(_n){}
   var badge = document.getElementById('admin-sol-badge');
   if(badge){ badge.textContent=total||''; badge.style.display=total>0?'inline':'none'; }
+  var badgeR = document.getElementById('resp-sol-badge');
+  if(badgeR){ badgeR.textContent=total||''; badgeR.style.display=total>0?'inline':'none'; }
   // Badge de Vinculación CEM ya no existe como nav separado — unificado en Trazabilidad
   var badgeCem = document.getElementById('sol-vinc-cem-badge');
   if(badgeCem){ badgeCem.textContent=pendientesVinc||''; badgeCem.style.display=pendientesVinc>0?'inline':'none'; }
@@ -122776,6 +122891,23 @@ async function _cemGuardarSoloPersonales(editId, datos){
   }
 }
 async function cemSubmitForm(e){
+  try{ e.preventDefault(); }catch(_){}
+  if(window._cemSubmitBusy){ try{ toast('⏳ El registro se está guardando, espere un momento…','info'); }catch(_){} return; }
+  /* Si el registro acaba de terminar (formulario ya limpio), no se vuelve a validar un formulario vacío */
+  try{
+    var _ug = window._cemUltimoGuardado;
+    if(_ug && (Date.now()-_ug.t) < 15*60*1000 && !(window._CEM_EDIT_ID && window._CEM_EDIT_TIPO)){
+      var _gv0 = function(id){ var el=document.getElementById(id); return el ? String(el.value||'').trim() : ''; };
+      var _vacio = !_gv0('cem-mod-nombre') && !_gv0('cem-mod-doc') && !_gv0('cem-mgr-nombre') && !_gv0('cem-mgr-doc') && !_gv0('cem-est-nombre');
+      if(_vacio){ toast('✅ '+(_ug.nombre||'El registro')+' ya quedó guardado (registro, contrato y acceso). Para crear otra modelo, diligencie el formulario desde el paso 1.','success'); try{ cemGoStep(1); }catch(_){} return; }
+      window._cemUltimoGuardado = null;   /* el formulario tiene datos nuevos: es un registro distinto */
+    }
+  }catch(_ug2){}
+  window._cemSubmitBusy = true;
+  try{ await _cemSubmitFormImpl(e); }
+  finally{ window._cemSubmitBusy = false; }
+}
+async function _cemSubmitFormImpl(e){
   e.preventDefault();
   /* Si la pantalla quedó marcada como «Estudio» pero se está creando una modelo (flujo forzado a modelo, o datos de modelo llenos y los del manager vacíos), se corrige el tipo antes de validar */
   try{
@@ -123576,6 +123708,19 @@ async function cemCrearRegistroYPerfil(datos){
       fecha_registro: now
     })
   };
+  /* Responsable 1 y 2 de «Registro de estudio aliado / modelo» (pestaña Responsables): la solicitud queda a su nombre y les aparece en su Trazabilidad */
+  try{
+    var _cfgR = await Promise.race([ solCargarTiposConfig(), new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); }) ]);
+    var _tcR = _cfgR && _cfgR[solRow.tipo];
+    if(_tcR && _tcR.responsable_usuario_id){
+      solRow.responsable_id = _tcR.responsable_usuario_id;
+      solRow.responsable_nombre = _tcR.responsable_nombre || '';
+      solRow.responsable_telefono = _tcR.responsable_telefono || '';
+      solRow.responsable2_id = _tcR.responsable2_usuario_id || null;
+      solRow.responsable2_nombre = _tcR.responsable2_nombre || '';
+      solRow.responsable2_telefono = _tcR.responsable2_telefono || '';
+    }
+  }catch(_rr){ console.warn('[CEM] responsables de la solicitud:', _rr); }
   if(_esFnxAdm){ try{ var _bP=document.getElementById('cem-btn-submit'); if(_bP) _bP.textContent='⏳ Creando solicitud…'; console.log('[FNX-ADM] creando solicitud'); }catch(_){} }
   if(db){
     var rSol;
@@ -123630,7 +123775,12 @@ async function cemCrearRegistroYPerfil(datos){
       ]);
     }catch(_eD){ console.warn('[FNX-ADM] docs', _eD); }
     try{ cemCargarMisRegistros(); }catch(_){}
-    setTimeout(function(){ try{ cemLimpiarForm(); }catch(_){} }, 1500);
+    window._cemUltimoGuardado = { t:Date.now(), nombre:nombreEntidad };
+    setTimeout(function(){
+      try{ cemLimpiarForm(); }catch(_){}
+      /* cemLimpiarForm deja el formulario en «Estudio»: se restablece «Modelo Fornax» y se vuelve al paso 1 */
+      try{ cemSetTipo('modelo'); cemAdaptarParaEmpresa('Fornax'); cemGoStep(1); _cemAplicarModoExec(); }catch(_r){}
+    }, 1500);
     try{ _paso('⏳ Generando contratos y acceso…'); await _esp(fnxAdminFinalizar(String(solId), entidadId, nombreEntidad), 90000, 'generar los contratos y el acceso'); }catch(_eF){ console.warn('[FNX-ADM] finalizar', _eF); toast('❌ '+(_eF&&_eF.message||_eF),'error'); }
     return;
   }

@@ -64568,6 +64568,8 @@ async function _jdUsuariosCrearReal() {
       setTimeout(function(){ _cargarEjecutivosDesdeSupabase().then(_poblarDropdownsEjecutivos).catch(function(){}); }, 1500);
     }
     try { toast('✅ Portal de ' + nombre + ' creado correctamente', 'success'); } catch(e) {}
+    /* Alta de modelo Fornax terminada: de vuelta a la base de datos de Fornax */
+    try{ var _vf = window._cemVolverFnx; if(_vf && (Date.now()-_vf.t) < 45*60000 && String(perfilId)===String(_vf.ent)){ setTimeout(function(){ try{ cemIrBaseFornax(); }catch(_g){ console.warn('[CEM] volver a Fornax', _g); } }, 600); } }catch(_v){}
   } catch(e) {
     errEl.style.color = '#ef4444';
     errEl.textContent = '❌ ' + e.message;
@@ -110785,6 +110787,11 @@ function bdbIrGE(tipo){
     try{ bdbSelectEmpresa('ge'); bdbSelectTipo(tipo||'estudios'); }catch(e){ console.warn('[bdbIrGE]',e); }
   }, 120);
 }
+/* Termina el alta de una modelo Fornax: lleva de nuevo a la base de datos de Fornax */
+function cemIrBaseFornax(){
+  try{ window._cemVolverFnx = null; window._CEM_BACK_PAGE='bases-de-datos'; window._CEM_BACK_TIPO='modelos_fnx'; window._CEM_BACK_EMPRESA='fnx'; window._CEM_BACK_TAB=null; }catch(_){}
+  cemVolver();
+}
 function cemVolver(){
   var b=window._CEM_BACK_TAB||'', pg=window._CEM_BACK_PAGE||'', emp=window._CEM_BACK_EMPRESA||null, tipo=window._CEM_BACK_TIPO||'';
   window._CEM_TIPO_FORZADO=null; window._CEM_BACK_TAB=null; window._CEM_BACK_PAGE=null; window._CEM_BACK_EMPRESA=null; window._CEM_BACK_TIPO=null;
@@ -123791,6 +123798,7 @@ async function cemCrearRegistroYPerfil(datos){
     }catch(_eD){ console.warn('[FNX-ADM] docs', _eD); }
     try{ cemCargarMisRegistros(); }catch(_){}
     window._cemUltimoGuardado = { t:Date.now(), nombre:nombreEntidad };
+    window._cemVolverFnx = { t:Date.now(), ent:String(entidadId) };   /* al crear su portal de acceso, se vuelve a la base de datos de Fornax */
     setTimeout(function(){
       try{ cemLimpiarForm(); }catch(_){}
       /* cemLimpiarForm deja el formulario en «Estudio»: se restablece «Modelo Fornax» y se vuelve al paso 1 */

@@ -101646,12 +101646,40 @@ function rdCargarEstadisticas(opts) {
     return _estByLow[raw.toLowerCase()] || raw;
   }
 
+  // Vista "Grupo J&D - Independientes": además de los modelos que traen ese nombre de estudio escrito,
+  // entran los modelos independientes del Grupo (empresa GE / estudio jd-independientes / reasignados a Independientes).
+  var _canonIndep = 'grupo j&d — independientes';
+  var esIndep = !esTodos && !!estudio && (_canonE0(estudio) === _canonIndep);
+  function _canonE0(n) { n = (n||'').trim(); try { if (typeof _fabCanonEstudio === 'function') n = _fabCanonEstudio(n); } catch(e){} return n.toLowerCase(); }
+  // Fuente oficial: la misma lista de "Base de datos › Modelos GE" (empresa GE y sin estudio aliado)
+  var _estGEids = null;
+  function _estEsModIndep(m, dx, mEstId, mEstNomRaw) {
+    var nom = ((m.nombreAgencia || m.nombre || '')).trim();
+    if (!nom || nom.indexOf('__dup__') === 0 || dx.oculto === true || dx.eliminado === true) return false;
+    // Reasignación manual de estudio (la misma que usa Registro diario / Base de datos)
+    var ov = '';
+    try { if (typeof _rdEstOverride !== 'undefined' && _rdEstOverride[nom]) ov = _rdEstOverride[nom]; } catch(_) {}
+    try { if (!ov && typeof _MASTER_STUDIO_OVERRIDE !== 'undefined' && _MASTER_STUDIO_OVERRIDE[nom.toLowerCase()]) ov = _MASTER_STUDIO_OVERRIDE[nom.toLowerCase()]; } catch(_) {}
+    if (ov && _canonE0(ov) !== _canonIndep && ov.toLowerCase().indexOf('empresarial') === -1) return false;
+    if (_estGEids === null) {
+      _estGEids = {};
+      try { if (typeof _bdbModelosGE === 'function') (_bdbModelosGE() || []).forEach(function(g){ _estGEids[String(g.id)] = true; }); } catch(_) {}
+    }
+    // Si la ficha dice que es de otro estudio (aliado o Fornax), no es independiente
+    var _geNom = ['grupoempresarial','ge','ge j&d','ge j & d','grupo empresarial','grupo empresarial j&d','grupoempresarialj&d'];
+    if (mEstNomRaw && _canonE0(mEstNomRaw) !== _canonIndep && _geNom.indexOf(mEstNomRaw.toLowerCase()) < 0) return false;
+    if (_estGEids[String(m.id)]) return true;
+    return !!mEstNomRaw && _canonE0(mEstNomRaw) === _canonIndep;   // el que ya traía ese estudio escrito
+  }
+
   var studioMods = allMods.filter(function(m) {
     var dx = (m.datos_extra && typeof m.datos_extra === 'object') ? m.datos_extra : {};
     var mEstId  = String(m.estudio_id  || dx.estudio_id  || '');
-    var mEstNom = ((m.nombreEstudio || dx.empresa || dx.nombreEstudio || '')).trim().toLowerCase();
+    var mEstNomRaw = ((m.nombreEstudio || dx.empresa || dx.nombreEstudio || '')).trim();
+    var mEstNom = mEstNomRaw.toLowerCase();
     if (_o && _o.soloIds) return !!_o.soloIds[String(m.id || '')];   // alcance acotado (perfil de modelo / ejecutivo)
     if (esTodos) return !!(_studioOfModel(m)); // solo modelos asignados a algún estudio
+    if (esIndep && _estEsModIndep(m, dx, mEstId, mEstNomRaw)) return true;
     return (estId && mEstId === estId) || mEstNom === estLow;
   });
 
@@ -101661,7 +101689,7 @@ function rdCargarEstadisticas(opts) {
   // estudio "Fornax" o "Independientes" (no en "Todos los estudios" ni en estudios aliados).
   var _trasl = _traslados_cache || [];
   var _empKeyTr = function(x){ return String(x||'').toLowerCase().indexOf('fornax') !== -1 ? 'fornax' : 'ge'; };
-  var _viewEmpTr = esTodos ? '' : (estLow.indexOf('fornax') !== -1 ? 'fornax' : (estLow.indexOf('independientes') !== -1 ? 'ge' : ''));
+  var _viewEmpTr = esTodos ? '' : (estLow.indexOf('fornax') !== -1 ? 'fornax' : (estLow.indexOf('independiente') !== -1 ? 'ge' : ''));
   var _trasByName = {};   // nombre del modelo → {id, m} (solo modelos con traslado y nombre no ambiguo)
   if (_viewEmpTr && _trasl.length) {
     var _nnTr = function(x){ return (x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[_\s]+/g,' ').trim(); };
@@ -102820,7 +102848,7 @@ function _efacE1CalcUniverso(opts) {
   var viewEmp = '';
   var empKey = function(x){ return String(x||'').toLowerCase().indexOf('fornax') !== -1 ? 'fornax' : 'ge'; };
   var trasl = (typeof _traslados_cache !== 'undefined' && Array.isArray(_traslados_cache)) ? _traslados_cache : [];
-  if (!esTodos && !soloIds) viewEmp = estLow.indexOf('fornax') !== -1 ? 'fornax' : (estLow.indexOf('independientes') !== -1 ? 'ge' : '');
+  if (!esTodos && !soloIds) viewEmp = estLow.indexOf('fornax') !== -1 ? 'fornax' : (estLow.indexOf('independiente') !== -1 ? 'ge' : '');
   if (viewEmp && trasl.length) {
     var nn = function(x){ return (x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[_\s]+/g,' ').trim(); };
     var cnt = {}; allMods.forEach(function(m){ var k = nn(m.nombreAgencia || m.nombre); if (k) cnt[k] = (cnt[k]||0) + 1; });

@@ -37221,7 +37221,7 @@ function _waNotificarEstadoInternal(sol, nuevoEstado, notasAdmin){
   })().catch(function(e){ console.warn('[JD-WA] Error notificando estado:', e); });
 }
 /* ════════════════════════════════════════════════════════════════
-   ION · Avisos por WhatsApp de la trazabilidad de vinculaciones
+   AION · Avisos por WhatsApp de la trazabilidad de vinculaciones
    Quién registra → avisa al responsable de aprobar. Quién aprueba/devuelve → avisa al ejecutivo.
    Reutiliza el envío existente (_waEnviar) y los responsables por tipo (Responsables).
    ════════════════════════════════════════════════════════════════ */
@@ -37381,7 +37381,7 @@ async function _waVincAvisarAcceso(entId, tipo, nombre, info){
       +'🌐 Link de ingreso: '+_WA_VINC_URL+'\n\n'+(_firma ? 'Debe ingresar con su cédula y el PIN, crear su PIN personal y, en su primera pantalla, leer y firmar el contrato. Cuando lo firme te avisaré por aquí; luego el administrador lo revisa y, al aprobarlo, se habilita el sistema completo.' : 'En su primer ingreso el sistema le pedirá crear su PIN personal.');
     var _okW = await _waEnviar(tel, msg);
     return _okW ? 'ok' : 'error';
-  }catch(e){ console.warn('[ION-WA] acceso:', e && (e.message||e)); return 'error'; }
+  }catch(e){ console.warn('[AION-WA] acceso:', e && (e.message||e)); return 'error'; }
 }
 async function waMostrarConfigPanel(){
   var esSuperAdmin = typeof jdIsSuperAdmin==='function' && jdIsSuperAdmin();
@@ -37407,7 +37407,7 @@ async function waMostrarConfigPanel(){
     '<div style="background:#fff;border-radius:18px;width:100%;max-width:560px;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px rgba(11,45,91,.35)">'+
     '<div style="padding:20px 26px;background:linear-gradient(135deg,#0B2D5B,#0E6BA8);border-radius:18px 18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:12px">'+
     '<div><div style="font-size:17px;font-weight:800;color:#fff">💬 Configuración WhatsApp</div>'+
-    '<div style="font-size:12px;color:#CFE3F7;margin-top:3px">'+(esSuperAdmin?'Avisos de ION por WhatsApp · Green API':'Registra tu número para recibir los avisos de ION')+'</div></div>'+
+    '<div style="font-size:12px;color:#CFE3F7;margin-top:3px">'+(esSuperAdmin?'Avisos de AION por WhatsApp · Green API':'Registra tu número para recibir los avisos de AION')+'</div></div>'+
     '<button onclick="document.getElementById(\'jd-wa-cfg-modal\').remove()" style="padding:6px 12px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:8px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">✕ Cerrar</button>'+
     '</div>'+
     '<div style="padding:22px 26px">'+
@@ -37423,7 +37423,7 @@ async function waMostrarConfigPanel(){
       '</label></div>'+
       inp('wa-cfg-instance','Instance ID (Green API)','710722798865','ID de instancia Green API (ej: 710722798865)',cfg.instanceId)+
       inp('wa-cfg-token','Token Green API','xxxxxxxxxxxxxxxx','Token de autenticación de Green API',cfg.token)+
-      inp('wa-cfg-aion','Número AION (remitente)','573334023053','Número de WhatsApp desde donde salen los mensajes de ION',cfg.aionPhone||'')+
+      inp('wa-cfg-aion','Número AION (remitente)','573334023053','Número de WhatsApp desde donde salen los mensajes de AION',cfg.aionPhone||'')+
       '</div>'
     : '') +
     '<div style="height:10px"></div>'+sec('📱 Mi número WhatsApp')+
@@ -37464,7 +37464,7 @@ function _waPerfilRender(){
   h.innerHTML =
     '<div style="max-width:560px;background:#fff;border:1px solid #DCE6F0;border-radius:14px;padding:22px 24px">'
     +'<div style="font-size:16px;font-weight:800;color:#1F3864">💬 Mi WhatsApp</div>'
-    +'<div style="font-size:12.5px;color:#4A6585;margin:4px 0 16px;line-height:1.5">Registra tu número para que ION te avise por WhatsApp de tus solicitudes: documentos devueltos, aprobaciones y los datos de acceso cuando el perfil esté creado.</div>'
+    +'<div style="font-size:12.5px;color:#4A6585;margin:4px 0 16px;line-height:1.5">Registra tu número para que AION te avise por WhatsApp de tus solicitudes: documentos devueltos, aprobaciones y los datos de acceso cuando el perfil esté creado.</div>'
     +'<label for="wa-perfil-tel" style="display:block;font-size:12px;font-weight:800;color:#1F3864;margin-bottom:5px">Mi teléfono (con código de país)</label>'
     +'<input id="wa-perfil-tel" type="text" autocomplete="off" placeholder="573001234567" value="'+esc(tel)+'" style="width:100%;padding:10px 12px;background:#fff;border:1px solid #BFD3EA;border-radius:8px;color:#1F3864;font-size:13px;font-family:inherit;box-sizing:border-box">'
     +'<div style="font-size:11px;color:#4A6585;margin-top:4px">Sin + ni espacios (ej: 573001234567).</div>'
@@ -37481,7 +37481,7 @@ async function waPerfilGuardar(probar){
   el.value = tel;
   if(probar){ var m=document.createElement('input'); m.id='wa-cfg-mitel'; m.value=tel; m.style.display='none'; document.body.appendChild(m); try{ await waProbarMiNumero(); } finally { m.remove(); } return; }
   await _waGuardarMiTelefono(tel);
-  if(typeof toast==='function') toast('✅ Número guardado — recibirás los avisos de ION en tu WhatsApp','ok');
+  if(typeof toast==='function') toast('✅ Número guardado — recibirás los avisos de AION en tu WhatsApp','ok');
 }
 async function waProbarMiNumero(){
   var miTel = (document.getElementById('wa-cfg-mitel')?.value||'').replace(/[^0-9]/g,'');
@@ -37565,7 +37565,7 @@ async function solMostrarConfigResponsables(){
     '<div style="background:#fff;border-radius:18px;width:100%;max-width:900px;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px rgba(11,45,91,.35)">'
     +'<div style="padding:20px 26px;background:linear-gradient(135deg,#0B2D5B,#0E6BA8);border-radius:18px 18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:12px">'
       +'<div><div style="font-size:17px;font-weight:800;color:#fff">👥 Responsables</div>'
-      +'<div style="font-size:12px;color:#CFE3F7;margin-top:3px">Quién recibe el aviso por WhatsApp de ION y gestiona cada tipo de solicitud</div></div>'
+      +'<div style="font-size:12px;color:#CFE3F7;margin-top:3px">Quién recibe el aviso por WhatsApp de AION y gestiona cada tipo de solicitud</div></div>'
       +'<button onclick="document.getElementById(\'jd-sol-resp-modal\').remove()" style="padding:6px 12px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);border-radius:8px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">✕ Cerrar</button>'
     +'</div>'
     +'<div style="padding:22px 26px">'
@@ -66340,7 +66340,7 @@ const K = {
   ciclos:'jd_ciclos_pago'
 };
 const load = k => { try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } };
-const save = (k,v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert('Error guardando datos: '+e.message); } };
+const save = (k,v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ if(/quota/i.test(String(e&&(e.name+' '+e.message)))){ window.__lsQuotaT=window.__lsQuotaT||{}; var _n=Date.now(); if(!window.__lsQuotaT[k]||_n-window.__lsQuotaT[k]>60000){ window.__lsQuotaT[k]=_n; try{ var _tam=[]; for(var _i=0;_i<localStorage.length;_i++){ var _kk=localStorage.key(_i); _tam.push([_kk,(localStorage.getItem(_kk)||'').length]); } _tam.sort(function(a,b){return b[1]-a[1];}); console.warn('[almacenamiento] El navegador no tiene espacio para guardar «'+k+'». Claves más pesadas (caracteres):', _tam.slice(0,6)); }catch(_q){} try{ if(typeof toast==='function') toast('⚠️ El almacenamiento de este navegador está lleno y no se pudo guardar «'+k+'» en este equipo. Los datos en la nube no se afectan. Avisa al Super Admin.','warn'); }catch(_t){} } return; } alert('Error guardando datos: '+e.message); } };
 
 // ============================================================
 // PLATFORMS CONFIG
@@ -113799,6 +113799,7 @@ function _trazCalcEstudio(rec){
   var _rawDocs = rec.documentos || {};
   // datos_extra se flattea en el record por _fromSupaEstudios, así que documentos_cargados está directo en rec
   var _vincDocs = rec.documentos_cargados || ((rec.datos_extra||{}).documentos_cargados) || {};
+  _vincDocs = Object.assign({}, (window._p360Overlay||{})['estudio'+':'+rec.id] || {}, _vincDocs);
   var docs = Object.assign({}, _rawDocs, {
     cedula:    _vincDocs.cedula    || _vincDocs.cedula_ambos_lados || _rawDocs.cedula,
     contrato:  _vincDocs.contrato  || _rawDocs.contrato,
@@ -117954,6 +117955,7 @@ function _p360RenderDocumentos(){
   var _rawDocs = rec.documentos || {};
   // datos_extra se flattea en el record por _fromSupaEstudios, así que documentos_cargados está directo en rec
   var _vincDocs = rec.documentos_cargados || ((rec.datos_extra||{}).documentos_cargados) || {};
+  _vincDocs = Object.assign({}, (window._p360Overlay||{})[(typeof esEst!=='undefined' && esEst ? 'estudio' : 'modelo')+':'+rec.id] || {}, _vincDocs);
   var docs = Object.assign({}, _rawDocs, {
     cedula:    _vincDocs.cedula    || _vincDocs.cedula_ambos_lados || _rawDocs.cedula,
     contrato:  _vincDocs.contrato  || _rawDocs.contrato,
@@ -117997,6 +117999,7 @@ function _p360RenderDocumentos(){
       +'<div style="font-size:10px;color:var(--muted)">'+d.sub+'</div>'
       +'<div class="p360-doc-status">'+statusText+'</div>'
       +(enlaces?'<div style="display:flex;flex-direction:column;align-items:stretch;gap:0;max-width:100%">'+enlaces+'</div>':(tieneDoc&&docs[d.key]&&!_tb[docs[d.key]]?'<a href="'+docs[d.key]+'" target="_blank" class="btn btn-ghost btn-sm" style="font-size:10px;margin-top:4px">👁 Ver documento</a>':''))
+      +((d.key==='contrato' && (window._p360SolId||{})[_p360Tipo+':'+_p360Id]) ? '<button type="button" class="btn btn-ghost btn-sm" style="font-size:10px;margin-top:4px" onclick="jdcAbrir(\''+window._p360SolId[_p360Tipo+':'+_p360Id]+'\')">📄 Ver contrato con formato</button>' : '')
       +'<label class="p360-doc-upload-btn">📎 '+(tieneDoc?'Agregar más archivos':'Subir (uno o varios)')
         +'<input type="file" multiple style="display:none" accept="image/*,.pdf,.doc,.docx" onchange="p360DocGuardar(\''+d.key+'\',this)">'
       +'</label>'
@@ -118004,6 +118007,7 @@ function _p360RenderDocumentos(){
   }).join('');
   /* Recuperar de la nube (manifiesto y carpeta del perfil) lo que haya quedado subido y no figure en el registro */
   try{ _p360SincronizarDocs(_p360Tipo, _p360Id); }catch(_){}
+  try{ _p360CompletarDesdeNube(_p360Tipo, _p360Id); }catch(_){}
 }
 
 /* ── Varios archivos por documento: lista, mezcla y guardado verificado ── */
@@ -118123,6 +118127,63 @@ async function _p360GuardarMulti(tipo, rid, adds){
   }catch(em){ console.warn('[P360-DOCS] manifiesto', em); }
   return { ok:(okBd || okMan), msg:(okBd?'':msg), bd:okBd, manifiesto:okMan };
 }
+/* Completa la ficha con lo que ya esté guardado en la nube (fila del estudio/modelo y solicitud de vinculación).
+   Así cualquier perfil —ejecutivo comercial, monitor, administrador— ve el contrato firmado y los demás documentos aunque su copia local esté desactualizada. */
+async function _p360CompletarDesdeNube(tipo, rid){
+  if(!tipo || !rid) return;
+  window._p360NubeT = window._p360NubeT || {}; window._p360SolId = window._p360SolId || {};
+  var kk = tipo+':'+rid, now = Date.now();
+  if(window._p360NubeT[kk] && now - window._p360NubeT[kk] < 45000) return;
+  window._p360NubeT[kk] = now;
+  var db = window._supaDb || (typeof _supaDb!=='undefined' ? _supaDb : null); if(!db) return;
+  var arr = tipo==='estudio' ? getEstudios() : getModelos();
+  var rec = arr.find(function(x){ return String(x.id)===String(rid); }); if(!rec) return;
+  var isUrl = function(v){ return typeof v==='string' && /^https?:/i.test(v); };
+  var tomb = _p360Elim(rec), cambio = false;
+  window._p360Overlay = window._p360Overlay || {}; var ov = window._p360Overlay[kk] = window._p360Overlay[kk] || {};
+  window._p360Extra = window._p360Extra || {};
+  var MAPA = { contrato:'contrato', cedula_ambos_lados:'cedula_ambos_lados', cedula_rostro:'cedula_rostro', rut:'rut', cert_bancario:'cert_bancario', camara_comercio:'camara_comercio' };
+  var poner = function(vk, url){
+    if(!isUrl(url) || tomb[url]) return;
+    var dcr = rec.documentos_cargados || {};
+    var yaDc = dcr[vk] || (vk==='cedula_ambos_lados' && dcr.cedula) || (vk==='camara_comercio' && dcr.camara) || ov[vk];
+    var k = Object.keys(_P360_DOC_VINC).filter(function(x){ return _P360_DOC_VINC[x]===vk; })[0];
+    var yaDoc = k && isUrl((rec.documentos||{})[k]);
+    if(!isUrl(yaDc) && !yaDoc){ ov[vk] = url; cambio = true; }
+  };
+  /* 1) la fila del estudio / modelo en la nube */
+  try{
+    var tabla = tipo==='estudio' ? 'estudios' : 'modelos';
+    var sid = (tipo!=='estudio' && /^\d+$/.test(String(rid))) ? parseInt(rid) : String(rid);
+    var r1 = await db.from(tabla).select('datos_extra').eq('id', sid).maybeSingle();
+    var dx = (r1 && r1.data && r1.data.datos_extra && typeof r1.data.datos_extra==='object') ? r1.data.datos_extra : null;
+    if(dx){
+      (dx.documentos_eliminados||[]).forEach(function(u){ tomb[u]=1; });
+      var dcg = dx.documentos_cargados || {};
+      Object.keys(MAPA).forEach(function(vk){ poner(vk, dcg[vk] || (vk==='cedula_ambos_lados' && dcg.cedula) || (vk==='camara_comercio' && dcg.camara)); });
+      var dd = dx.documentos || {};
+      Object.keys(_P360_DOC_VINC).forEach(function(k){ poner(_P360_DOC_VINC[k], dd[k]); });
+      if(dx.documentos_multi){ var antes = JSON.stringify(window._p360Extra[kk]||{}); window._p360Extra[kk] = _p360QuitarElim(_p360MezclarMulti(window._p360Extra[kk]||{}, dx.documentos_multi), tomb); if(JSON.stringify(window._p360Extra[kk])!==antes) cambio = true; }
+      window._p360ElimExtra = window._p360ElimExtra || {}; window._p360ElimExtra[kk] = Object.assign({}, window._p360ElimExtra[kk]||{}, tomb);
+    }
+  }catch(e1){ console.warn('[P360-DOCS] fila en la nube', e1); }
+  /* 2) la solicitud de vinculación: guarda el contrato firmado aunque el perfil aún no lo tenga */
+  try{
+    var r2 = await db.from('jd_solicitudes_exec').select('id,tipo,datos_extra,notas').filter('datos_extra->>entidad_id','eq',String(rid)).limit(6);
+    var filas = ((r2 && r2.data) || []).filter(function(x){ return /^onboarding_/.test(String(x.tipo||'')); });
+    for(var i=0;i<filas.length;i++){
+      var de = (typeof cemGetDatosExtra==='function') ? cemGetDatosExtra(filas[i]) : (filas[i].datos_extra||{});
+      var dst = de.doc_estados || {};
+      poner('contrato', (de.contrato_firmado && de.contrato_firmado.url) || (dst.contrato && dst.contrato.url));
+      ['cedula_ambos_lados','cedula_rostro','rut','cert_bancario','camara_comercio'].forEach(function(vk){ poner(vk, (dst[vk] && dst[vk].url) || (de.documentos_cargados||{})[vk]); });
+      if(de.contrato_gen && de.contrato_gen.html && !window._p360SolId[kk]) window._p360SolId[kk] = String(filas[i].id);
+    }
+  }catch(e2){ console.warn('[P360-DOCS] solicitud', e2); }
+  if(cambio || window._p360SolId[kk]){
+    /* todo queda en memoria (no se escribe en el navegador ni en la nube): es solo para mostrar */
+    if(_p360Tipo===tipo && String(_p360Id)===String(rid) && document.getElementById('p360-docs-grid')){ window._p360NubeT[kk] = Date.now(); _p360RenderDocumentos(); }
+  }
+}
 /* Al abrir la pestaña: junta lo que haya en la nube (manifiesto + carpeta del perfil) y lo registra si faltaba */
 async function _p360SincronizarDocs(tipo, rid){
   if(!tipo || !rid) return;
@@ -118140,8 +118201,7 @@ async function _p360SincronizarDocs(tipo, rid){
   var todo = _p360QuitarElim(_p360MezclarMulti(manC.documentos_multi, lst), tombS);
   var hayElim = Object.keys(tombS).some(function(u){ return (rec.documentos_eliminados||[]).indexOf(u)===-1; });
   if(hayElim){
-    rec.documentos_eliminados = Object.keys(tombS); _p360AplicarEliminados(rec, tombS);
-    try{ if(tipo==='estudio') saveEstudios(arr); else saveModelos(arr); }catch(_){}
+    /* solo en memoria: guardar de nuevo la lista completa en el navegador puede llenar su almacenamiento */
     if(_p360Tipo===tipo && String(_p360Id)===String(rid)) _p360RenderDocumentos();
   }
   var conocidas = {};
@@ -124128,21 +124188,24 @@ function jdcEmpDatos(emp){
   var reg = null; try{ reg = jdcEmpresaReg(emp); }catch(_){}
   var base = emp==='ge' ? { nombre:'GRUPO EMPRESARIAL J&D', nit:'', pie:'Grupo Empresarial J&D' } : { nombre:'J&D SOLUCIONES INFORMÁTICAS', nit:'901650406', pie:'J&D Soluciones Informáticas' };
   var nit = reg && reg.nit ? (reg.nit+(reg.dvNit?'-'+reg.dvNit:'')) : base.nit;
-  var nombre = reg && (reg.nombreComercial||reg.razonSocial) ? String(reg.nombreComercial||reg.razonSocial).toUpperCase() : base.nombre;
-  return { nombre:nombre, nit:nit, pie:(reg && (reg.nombreComercial||reg.razonSocial)) || base.pie, ciudad:(reg&&reg.ciudad)||'Medellín', logo:(reg && reg.logoData) || (emp==='ge' ? JDC_LOGO : '') };
+  /* El nombre que encabeza el contrato es el de la empresa que contrata (no depende de cómo se escribió en el registro) */
+  return { nombre:base.nombre, nit:nit, pie:base.pie, ciudad:(reg&&reg.ciudad)||'Medellín', logo:(reg && reg.logoData) || (emp==='ge' ? JDC_LOGO : ''), logoProp:!!(reg && reg.logoData) };
 }
 function jdcMembreteHtml(html){
   var e = jdcEmpDatos(jdcEmpDeHtml(html)), esc = function(t){ return jdcEsc(t); };
-  return '<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:2px solid #2E5FA3;padding-bottom:10px;margin-bottom:16px">'
-    +(e.logo ? '<img src="'+e.logo+'" alt="'+esc(e.nombre)+'" style="height:64px;width:auto;max-width:200px;object-fit:contain;display:block">' : '')
-    +'<div style="text-align:'+(e.logo?'right':'left')+';font-family:Arial,Helvetica,sans-serif;line-height:1.45;min-height:'+(e.logo?'0':'44px')+'">'
-    +'<div style="font-size:14px;font-weight:800;color:#1F3864;letter-spacing:.5px">'+esc(e.nombre)+'</div>'
-    +(e.nit?'<div style="font-size:10.5px;color:#595959">NIT '+esc(e.nit)+'</div>':'')
-    +'<div style="font-size:10.5px;color:#595959">'+esc(e.ciudad)+', Colombia</div></div></div>';
+  return '<div style="display:flex;align-items:center;justify-content:flex-start;gap:18px;border-bottom:2px solid #2E5FA3;padding-bottom:10px;margin-bottom:16px">'
+    +(e.logo ? '<img src="'+e.logo+'" alt="'+esc(e.nombre)+'" style="height:'+(e.logoProp?'90px':'64px')+';width:auto;max-width:260px;object-fit:contain;display:block;flex:0 0 auto">' : '')
+    +'<div style="text-align:left;font-family:Arial,Helvetica,sans-serif;line-height:1.5;border-left:'+(e.logo?'2px solid #D9E1F2':'0')+';padding-left:'+(e.logo?'18px':'0')+'">'
+    +'<div style="font-size:15px;font-weight:800;color:#1F3864;letter-spacing:.4px">'+esc(e.nombre)+'</div>'
+    +(e.nit?'<div style="font-size:11px;color:#595959">NIT '+esc(e.nit)+'</div>':'')
+    +'<div style="font-size:11px;color:#595959">'+esc(e.ciudad)+', Colombia</div></div></div>';
 }
 function jdcPiePagina(html){ return jdcEsc(jdcEmpDatos(jdcEmpDeHtml(html)).pie)+' | Documento de uso interno — Confidencial'; }
 /* Vista en pantalla: membrete arriba del contrato */
-function jdcConMembrete(html){ return '<div style="background:#fff">'+jdcMembreteHtml(html)+html+'<div style="margin-top:18px;padding-top:6px;border-top:2px solid #2E5FA3;font-family:Arial,Helvetica,sans-serif;font-size:9.5px;color:#595959">'+jdcPiePagina(html)+'</div></div>'; }
+function jdcConMembrete(html){
+  return '<style>.jdc-paper{background:#fff;max-width:794px;margin:0 auto;padding:44px 56px;border:1px solid #DCE6F0;box-shadow:0 1px 8px rgba(15,23,42,.12);font-family:Arial,Helvetica,sans-serif!important;font-size:14.5px;line-height:1.55;color:#000;text-align:justify}'
+    +'.jdc-paper *{font-family:Arial,Helvetica,sans-serif!important}.jdc-paper p,.jdc-paper li{margin:0 0 9px}@media(max-width:640px){.jdc-paper{padding:22px 18px;font-size:13.5px}}</style>'
+    +'<div class="jdc-paper">'+jdcMembreteHtml(html)+html+'<div style="margin-top:22px;padding-top:6px;border-top:2px solid #2E5FA3;font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#595959;text-align:left">'+jdcPiePagina(html)+'</div></div>'; }
 /* Impresión: membrete y pie repetidos en cada página */
 function jdcPaginaImpresion(html){
   return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Contrato de mandato mercantil</title><style>'
@@ -124454,7 +124517,7 @@ async function jdcAbrir(solId){
       +'<div style="text-align:right;margin-top:8px"><button onclick="jdcCompletarGuardar(\''+solId+'\')" style="padding:9px 18px;background:#1F3864;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:800;cursor:pointer">💾 Guardar y generar contrato</button></div>';
   } else {
     cuerpo = (adm?'<div style="font-size:11.5px;color:#64748B;margin-bottom:8px">Formato usado: <b>'+(g.origen==='cargado'?('archivo cargado «'+jdcEsc(g.archivo||'')+'»'):'formato interno del sistema')+'</b></div>':'')+(g.aviso?'<div style="background:#FFF4E0;border:1px solid #E6D3A3;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#A06000"><b>Atención:</b> '+jdcEsc(g.aviso)+'</div>':'')
-      +'<div id="jdc-doc" style="background:#fff;border:1px solid #DCE6F0;border-radius:10px;padding:26px 30px;max-height:58vh;overflow:auto">'+jdcConMembrete(g.html)+'</div>'
+      +'<div id="jdc-doc" style="background:#E9EEF5;border:1px solid #DCE6F0;border-radius:10px;padding:16px;max-height:64vh;overflow:auto">'+jdcConMembrete(g.html)+'</div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px">'
       +(adm&&g.estado==='generado'?'<button onclick="jdcRegenerar(\''+solId+'\')" style="padding:8px 14px;background:#fff;border:1px solid #BFD3EA;border-radius:8px;font-size:12px;font-weight:800;color:#1F3864;cursor:pointer">🔄 Regenerar con los datos actuales</button>':'')
       +'<button onclick="jdcImprimir()" style="padding:8px 14px;background:#1F3864;border:none;border-radius:8px;font-size:12px;font-weight:800;color:#fff;cursor:pointer">🖨 Imprimir / guardar PDF</button></div>';
@@ -124589,7 +124652,7 @@ function jdcGateFirma(){
     +(dev?'<div style="background:#FDECEC;border:1px solid #F1B5B5;border-radius:12px;padding:12px 16px;margin-bottom:14px;color:#C00000;font-size:13px"><b>Tu contrato fue devuelto para corrección:</b> '+jdcEsc(dev.motivo||'')+'<br><span style="color:#7F1D1D">Revisa el contrato y fírmalo nuevamente.</span></div>':'')
     +'<div style="background:#fff;border:1px solid #DCE6F0;border-radius:14px;padding:16px;margin-bottom:14px">'
       +'<div style="font-size:11px;font-weight:800;color:#1F3864;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">1. Lee tu contrato</div>'
-      +'<div id="jdcg-doc" style="border:1px solid #E2E8F0;border-radius:10px;padding:22px 26px;max-height:52vh;overflow:auto;background:#fff">'+jdcConMembrete(g.html||'')+'</div>'
+      +'<div id="jdcg-doc" style="border:1px solid #E2E8F0;border-radius:10px;padding:16px;max-height:56vh;overflow:auto;background:#E9EEF5">'+jdcConMembrete(g.html||'')+'</div>'
       +'<div style="text-align:right;margin-top:8px"><button onclick="jdcImprimir()" style="padding:7px 14px;background:#fff;border:1px solid #BFD3EA;border-radius:8px;font-size:12px;font-weight:800;color:#1F3864;cursor:pointer">🖨 Imprimir / guardar PDF</button></div>'
     +'</div>'
     +'<div style="background:#fff;border:1px solid #DCE6F0;border-radius:14px;padding:16px;margin-bottom:14px">'
@@ -124635,7 +124698,7 @@ function jdcGateFirma(){
   jdcGateEstado();
   try{ jdcGateAvisarFaltante(); }catch(_){}
 }
-/* Si falta información para que la persona pueda firmar (celular de WhatsApp u otros datos), ION avisa por WhatsApp
+/* Si falta información para que la persona pueda firmar (celular de WhatsApp u otros datos), AION avisa por WhatsApp
    al ejecutivo comercial y a los administradores, y deja la novedad en la trazabilidad. No se repite antes de 6 horas. */
 async function jdcGateAvisarFaltante(){
   try{
@@ -124983,7 +125046,7 @@ async function _jdcContratoABlob(html){
       if(!paginas.length) throw new Error('El contrato quedó vacío');
       /* Encabezado repetido en cada hoja */
       var hh = document.createElement('div'); hh.style.cssText = 'width:'+cfg.wpx+'px;background:#fff';
-      hh.innerHTML = jdcMembreteHtml(html).replace('height:64px','height:44px').replace('margin-bottom:16px','margin-bottom:0'); wrap.appendChild(hh);
+      hh.innerHTML = jdcMembreteHtml(html).replace('height:90px','height:56px').replace('height:64px','height:44px').replace('margin-bottom:16px','margin-bottom:0'); wrap.appendChild(hh);
       var himg = hh.querySelector('img'); if(himg && himg.decode){ try{ await himg.decode(); }catch(_){} }
       await new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); });
       var hH = hh.scrollHeight || 60;
@@ -125089,12 +125152,12 @@ async function solFlujoAprobarFirma(solId){
       if(!_waSistemaCfg || !_waSistemaCfg.enabled) _waAprob = 'off';
       else if(!tel) _waAprob = 'sintel';
       else _waAprob = (await _waEnviar(tel, msgA)) ? 'ok' : 'error';
-    }catch(_wa){ console.warn('[ION-WA] aviso aprobación:', _wa); _waAprob = 'error'; }
+    }catch(_wa){ console.warn('[AION-WA] aviso aprobación:', _wa); _waAprob = 'error'; }
     toast('✅ Contrato aprobado. Acceso completo habilitado.','success');
-    if(_waAprob==='ok') toast('📲 ION le avisó por WhatsApp que su contrato fue aprobado y que ya puede ingresar.','success');
-    else if(_waAprob==='off') toast('⚠️ El WhatsApp de ION está desactivado: no se avisó. Avísale que ya puede ingresar.','warn');
-    else if(_waAprob==='sintel') toast('⚠️ No tiene celular registrado: ION no pudo avisarle. Avísale que ya puede ingresar.','warn');
-    else if(_waAprob==='error') toast('⚠️ ION no pudo enviar el aviso por WhatsApp. Avísale que ya puede ingresar.','warn');
+    if(_waAprob==='ok') toast('📲 AION le avisó por WhatsApp que su contrato fue aprobado y que ya puede ingresar.','success');
+    else if(_waAprob==='off') toast('⚠️ El WhatsApp de AION está desactivado: no se avisó. Avísale que ya puede ingresar.','warn');
+    else if(_waAprob==='sintel') toast('⚠️ No tiene celular registrado: AION no pudo avisarle. Avísale que ya puede ingresar.','warn');
+    else if(_waAprob==='error') toast('⚠️ AION no pudo enviar el aviso por WhatsApp. Avísale que ya puede ingresar.','warn');
     try{ _solFlRefrescar(solId); }catch(_){}
     try{ adminActualizarBadgeSolicitudes(); }catch(_){}
   }catch(e){ toast('❌ '+(e.message||e),'error'); }
@@ -130816,8 +130879,8 @@ async function jdLogVinculacion(entidad_tipo, entidad_id, entidad_nombre, accion
       fecha:           now
     }]);
   } catch(e) { console.warn('[VincLog]', e); }
-  /* ION: cada movimiento relevante de la trazabilidad se avisa por WhatsApp (sin bloquear ni romper el guardado) */
-  try{ if(typeof _waVincEvento==='function') _waVincEvento({ tipo:entidad_tipo, id:entidad_id, nombre:entidad_nombre, accion:accion, estadoNuevo:estado_nuevo, detalle:detalle }).catch(function(e){ console.warn('[ION-WA]', e && (e.message||e)); }); }catch(_w){}
+  /* AION: cada movimiento relevante de la trazabilidad se avisa por WhatsApp (sin bloquear ni romper el guardado) */
+  try{ if(typeof _waVincEvento==='function') _waVincEvento({ tipo:entidad_tipo, id:entidad_id, nombre:entidad_nombre, accion:accion, estadoNuevo:estado_nuevo, detalle:detalle }).catch(function(e){ console.warn('[AION-WA]', e && (e.message||e)); }); }catch(_w){}
 }
 
 // Generar contraseña temporal segura
@@ -137124,29 +137187,29 @@ async function solicCerrarPorAcceso(entId, tipo, nombre, info){
         try{ await _solicActualizarEntidad(tp, entId, { vinc_pend:'', estado:'Activo', acceso_creado_en:ahora }, tp==='estudio' ? { activo:true } : { estado:'Activo' }, de); }catch(_a){ console.warn('[Solic] activar entidad:', _a); }
         try{ await solicSincronizarEntidad(tp, entId, nuevoA, rows[i]); }catch(_){}
         try{ if(typeof jdLogVinculacion==='function') await jdLogVinculacion(tp, entId, nombre||'', 'ACCESO CREADO', 'CONTRATO GENERADO', 'CONTRATO POR FIRMAR', 'Perfil de acceso creado. Contrato generado y pendiente de firma.'); }catch(_){}
-        /* ION avisa al ejecutivo comercial: perfil creado, contrato por firmar, usuario, PIN y enlace de ingreso */
+        /* AION avisa al ejecutivo comercial: perfil creado, contrato por firmar, usuario, PIN y enlace de ingreso */
         var waSt = 'error';
         if(de.creado_admin_fnx){
-          /* Modelo Fornax creada por el administrador: ION le avisa directamente a la modelo que ya puede ingresar a firmar */
+          /* Modelo Fornax creada por el administrador: AION le avisa directamente a la modelo que ya puede ingresar a firmar */
           try{
             if(!_waSistemaCfg || !_waSistemaCfg.enabled){ await _waCargarConfigSistema(); }
             var telM = jdcTelFirmante(de), nM = String(nombre||de.modelo_alias||de.modelo_nombre||'').split(' ')[0], nDocs = (de.contrato_gen&&de.contrato_gen.docs&&de.contrato_gen.docs.length)||1;
-            if(!_waSistemaCfg || !_waSistemaCfg.enabled) toast('⚠️ El WhatsApp de ION está desactivado: no se avisó a la modelo. Copia el mensaje de la ficha y envíaselo.','warn');
-            else if(!telM) toast('⚠️ La modelo no tiene celular registrado: ION no pudo avisarle. Copia el mensaje de la ficha y envíaselo.','warn');
+            if(!_waSistemaCfg || !_waSistemaCfg.enabled) toast('⚠️ El WhatsApp de AION está desactivado: no se avisó a la modelo. Copia el mensaje de la ficha y envíaselo.','warn');
+            else if(!telM) toast('⚠️ La modelo no tiene celular registrado: AION no pudo avisarle. Copia el mensaje de la ficha y envíaselo.','warn');
             else {
               var okM = await _waEnviar(telM, '🤖 *AION · Fornax Studios*\n\n🎉 *Tu acceso al sistema ya está listo*\n\nHola '+nM+', ya puedes ingresar al sistema para leer y firmar '+(nDocs>1?'tus '+nDocs+' documentos':'tu contrato')+'.\n\n'
                 +'👤 Usuario (cédula): *'+((info&&info.doc)||'—')+'*\n'+((info&&info.pin)?'🔑 PIN temporal: *'+info.pin+'*\n':'')+'🌐 Ingreso: '+_WA_VINC_URL+'\n\n'
                 +'Al entrar, el sistema te pedirá crear tu propio PIN y luego podrás firmar. No compartas tu PIN con nadie.');
-              toast(okM ? '📲 ION le avisó por WhatsApp a la modelo que ya puede ingresar a firmar.' : '⚠️ ION no pudo enviar el aviso a la modelo. Copia el mensaje de la ficha y envíaselo.', okM?'success':'warn');
+              toast(okM ? '📲 AION le avisó por WhatsApp a la modelo que ya puede ingresar a firmar.' : '⚠️ AION no pudo enviar el aviso a la modelo. Copia el mensaje de la ficha y envíaselo.', okM?'success':'warn');
             }
-          }catch(_wm2){ console.warn('[ION-WA] aviso modelo Fornax:', _wm2); }
+          }catch(_wm2){ console.warn('[AION-WA] aviso modelo Fornax:', _wm2); }
           continue;
         }
-        try{ waSt = await _waVincAvisarAcceso(entId, tp, nombre, Object.assign({ firma:true }, info||{})); }catch(_w){ console.warn('[ION-WA] acceso:', _w); }
+        try{ waSt = await _waVincAvisarAcceso(entId, tp, nombre, Object.assign({ firma:true }, info||{})); }catch(_w){ console.warn('[AION-WA] acceso:', _w); }
         try{
-          var _wm = { ok:['📲 ION avisó por WhatsApp al ejecutivo comercial (usuario, PIN y enlace).','success'], sin_telefono:['⚠️ ION no pudo avisar: el ejecutivo comercial no tiene número de WhatsApp registrado (💬 Mi WhatsApp). Copia el mensaje de la ficha y envíaselo.','warn'],
-            wa_off:['⚠️ El WhatsApp de ION está desactivado: no se envió el aviso. Copia el mensaje de la ficha y envíaselo al ejecutivo.','warn'], sin_solicitud:['⚠️ ION no encontró la solicitud para avisar al ejecutivo.','warn'] };
-          var _t = _wm[waSt] || ['⚠️ ION no pudo enviar el aviso por WhatsApp al ejecutivo. Copia el mensaje de la ficha y envíaselo.','warn'];
+          var _wm = { ok:['📲 AION avisó por WhatsApp al ejecutivo comercial (usuario, PIN y enlace).','success'], sin_telefono:['⚠️ AION no pudo avisar: el ejecutivo comercial no tiene número de WhatsApp registrado (💬 Mi WhatsApp). Copia el mensaje de la ficha y envíaselo.','warn'],
+            wa_off:['⚠️ El WhatsApp de AION está desactivado: no se envió el aviso. Copia el mensaje de la ficha y envíaselo al ejecutivo.','warn'], sin_solicitud:['⚠️ AION no encontró la solicitud para avisar al ejecutivo.','warn'] };
+          var _t = _wm[waSt] || ['⚠️ AION no pudo enviar el aviso por WhatsApp al ejecutivo. Copia el mensaje de la ficha y envíaselo.','warn'];
           toast(_t[0], _t[1]);
         }catch(_){}
         continue;

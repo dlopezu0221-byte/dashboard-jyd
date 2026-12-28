@@ -122777,10 +122777,22 @@ async function _cemGuardarSoloPersonales(editId, datos){
 }
 async function cemSubmitForm(e){
   e.preventDefault();
+  /* Si la pantalla quedó marcada como «Estudio» pero se está creando una modelo (flujo forzado a modelo, o datos de modelo llenos y los del manager vacíos), se corrige el tipo antes de validar */
+  try{
+    var _noEdit = !(window._CEM_EDIT_ID && window._CEM_EDIT_TIPO);
+    if(_noEdit && _cemTipo==='estudio'){
+      var _gv = function(id){ var el=document.getElementById(id); return el ? String(el.value||'').trim() : ''; };
+      var _modLleno = _gv('cem-mod-nombre') && _gv('cem-mod-doc');
+      var _mgrVacio = !_gv('cem-mgr-nombre') && !_gv('cem-mgr-doc');
+      var _fnxMod = window._CEM_TIPO_FORZADO==='modelo' || (window._CEM_FNX_ADMIN && String(window._CEM_EMPRESA||'').toLowerCase().indexOf('fornax')!==-1 && window._CEM_TIPO_FORZADO!=='estudio');
+      if(_fnxMod || (_modLleno && _mgrVacio)){ console.warn('[CEM] tipo corregido: estudio → modelo'); cemSetTipo('modelo'); try{ cemAdaptarParaEmpresa(window._CEM_EMPRESA||'Fornax'); }catch(_ae){} }
+    }
+  }catch(_ct){}
   var datos = cemRecolectarDatos();
   // En modo edición, los campos obligatorios son opcionales (se conservan los valores existentes)
   var _isEditMode = !!(window._CEM_EDIT_ID && window._CEM_EDIT_TIPO);
   if(!_isEditMode && datos.tipo === 'estudio' && (!datos.manager_doc || !datos.manager_nombre)){
+    try{ console.warn('[CEM] diagnóstico validación manager', { tipo:_cemTipo, forzado:window._CEM_TIPO_FORZADO, fnxAdmin:window._CEM_FNX_ADMIN, empresa:window._CEM_EMPRESA, edita:window._CEM_EDIT_ID, modNombre:(document.getElementById('cem-mod-nombre')||{}).value, modDoc:(document.getElementById('cem-mod-doc')||{}).value }); }catch(_d){}
     toast('⚠️ Complete los datos obligatorios del manager (nombre y documento)','warn'); return;
   }
   if(!_isEditMode && datos.tipo === 'estudio' && !datos.manager_ciudad){

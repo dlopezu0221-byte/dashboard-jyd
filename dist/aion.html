@@ -38214,6 +38214,13 @@ function _solRespInyectarNav(tipos){
   if(rol==='modelo' || rol==='estudio') return;
   tipos = tipos || window._solRespUltimos || [];
   if(!tipos.length) return;
+  /* Si ya tiene su propio acceso a «Trazabilidad de Solicitudes» en el menú (p. ej. el administrador), no se duplica */
+  try{
+    var _propios = Array.prototype.filter.call(document.querySelectorAll('#sidebar .nav-item[onclick*="solicitudes-ejecutivos"]'), function(el){
+      return el.id!=='nav-resp-traz-item' && !el.closest('#nav-extra-group') && !el.classList.contains('am-quitada') && getComputedStyle(el).display!=='none';
+    });
+    if(_propios.length){ window._jdExtraPages = window._jdExtraPages || {}; window._jdExtraPages['solicitudes-ejecutivos'] = 1; return; }
+  }catch(_pp){}
   window._jdExtraPages = window._jdExtraPages || {};
   window._jdExtraPages['solicitudes-ejecutivos'] = 1;
   try{ if(window._jdQuitPages) delete window._jdQuitPages['solicitudes-ejecutivos']; }catch(_){}
@@ -38233,7 +38240,7 @@ function _solRespInyectarNav(tipos){
   d.setAttribute('onclick','solRespIr()');
   d.setAttribute('title','Eres responsable de estas solicitudes: '+tipos.map(function(k){ return (typeof _solGestorEtiquetas!=='undefined' && _solGestorEtiquetas[k]) || k; }).join(', '));
   d.style.cssText = 'display:flex;font-weight:700;cursor:pointer;align-items:center';
-  d.innerHTML = '<span class="ico">📋</span>Trazabilidad de Solicitudes<span id="resp-sol-badge" style="display:none;margin-left:auto;background:#C00000;color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:800"></span>';
+  d.innerHTML = '<span class="ico">📋</span>Solicitudes a mi cargo<span id="resp-sol-badge" style="display:none;margin-left:auto;background:#C00000;color:#fff;border-radius:10px;padding:1px 7px;font-size:10px;font-weight:800"></span>';
   cont.appendChild(d);
   cont.style.display = 'block';
   try{ if(window._jdIconosNavAplicar) window._jdIconosNavAplicar(); }catch(_ic){}
@@ -123805,6 +123812,8 @@ async function cemCrearRegistroYPerfil(datos){
       try{ cemSetTipo('modelo'); cemAdaptarParaEmpresa('Fornax'); cemGoStep(1); _cemAplicarModoExec(); }catch(_r){}
     }, 1500);
     try{ _paso('⏳ Generando contratos y acceso…'); await _esp(fnxAdminFinalizar(String(solId), entidadId, nombreEntidad), 90000, 'generar los contratos y el acceso'); }catch(_eF){ console.warn('[FNX-ADM] finalizar', _eF); toast('❌ '+(_eF&&_eF.message||_eF),'error'); }
+    /* Terminado el guardado: se vuelve a la base de datos de Fornax (la ventana «Crear portal de acceso» queda abierta encima) */
+    try{ cemIrBaseFornax(); }catch(_vb){ console.warn('[CEM] volver a Fornax', _vb); }
     return;
   }
 

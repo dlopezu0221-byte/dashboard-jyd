@@ -36813,6 +36813,8 @@ async function _waCargarConfigSistema(){
 }
 function _waGetMiTelefono(){
   if(!_jdCurrentUser) return '';
+  /* 0. permisos.whatsapp — donde se guarda cuando jd_usuarios no tiene columna datos_extra */
+  try{ var fromPm = _jdCurrentUser.permisos && _jdCurrentUser.permisos.whatsapp; if(fromPm) return fromPm; }catch(_){}
   /* 1. datos_extra.whatsapp — guardado por RPC SECURITY DEFINER */
   var fromDE = _jdCurrentUser.datos_extra && _jdCurrentUser.datos_extra.whatsapp;
   if(fromDE) return fromDE;
@@ -36830,13 +36832,37 @@ async function _waGuardarMiTelefono(tel){
   /* 1. localStorage — siempre funciona */
   try{ localStorage.setItem('jd_wa_tel_'+(_jdCurrentUser.id||_jdCurrentUser.email||''), tel); }catch(e){}
   /* 2. RPC guardar_telefono_wa — SECURITY DEFINER bypasa RLS */
+  var _res = { ok:false, via:'', err:'' };
   if(_supaDb && _jdCurrentUser.id){
     try{
       var {error:errRpc} = await _supaDb.rpc('guardar_telefono_wa', {p_tel: tel});
-      if(errRpc) console.warn('[JD-WA] Error RPC guardar_telefono_wa:', errRpc);
-      else console.log('[JD-WA] ✅ Teléfono WhatsApp guardado en Supabase');
-    }catch(e){ console.warn('[JD-WA] Error RPC:', e); }
+      if(errRpc){ console.warn('[JD-WA] Error RPC guardar_telefono_wa:', errRpc); _res.err = errRpc.message || errRpc.code || 'error en la función guardar_telefono_wa'; }
+      else { console.log('[JD-WA] ✅ Teléfono WhatsApp guardado en Supabase'); _res.ok = true; _res.via = 'rpc'; }
+    }catch(e){ console.warn('[JD-WA] Error RPC:', e); _res.err = (e && e.message) || String(e); }
+    /* 3. Respaldo: si la función no respondió, se actualiza directamente el propio usuario */
+    if(!_res.ok){
+      try{
+        var uid = _jdCurrentUser.id;
+        /* jd_usuarios no tiene columna datos_extra: el número se guarda en la columna telefono y dentro de permisos (JSON) */
+        var cur = await _supaDb.from('jd_usuarios').select('permisos').eq('id', uid).maybeSingle();
+        var pm = Object.assign({}, (cur && cur.data && cur.data.permisos && typeof cur.data.permisos==='object') ? cur.data.permisos : {}, { whatsapp: tel });
+        var intentos = [ { telefono: tel, permisos: pm }, { permisos: pm }, { telefono: tel } ];
+        var ultimoErr = '';
+        for(var ii=0; ii<intentos.length && !_res.ok; ii++){
+          var up = await _supaDb.from('jd_usuarios').update(intentos[ii]).eq('id', uid).select('id');
+          if(up && !up.error && up.data && up.data.length){ _res.ok = true; _res.via = 'directo'; console.log('[JD-WA] ✅ Teléfono guardado por actualización directa', Object.keys(intentos[ii]).join('+')); }
+          else {
+            ultimoErr = (up && up.error && (up.error.message||up.error.code)) || 'el sistema no permitió actualizar tu usuario';
+            console.warn('[JD-WA] respaldo directo:', up && (up.error || 'sin filas'));
+            if(!(up && up.error && /column|schema cache/i.test(up.error.message||''))) break;   /* solo se prueba otra combinación si el error es de columna inexistente */
+          }
+        }
+        if(!_res.ok) _res.err = ultimoErr || _res.err;
+        else { try{ if(!_jdCurrentUser.permisos) _jdCurrentUser.permisos = {}; _jdCurrentUser.permisos.whatsapp = tel; }catch(_){} }
+      }catch(e2){ console.warn('[JD-WA] respaldo directo:', e2); if(!_res.err) _res.err = (e2 && e2.message) || String(e2); }
+    }
   }
+  return _res;
 }
 async function _waGuardarConfigSistema(cfg){
   if(!_supaDb) return false;
@@ -37264,7 +37290,7 @@ async function _waVincTelefonoEjecutivo(sol){
   }
   if(!tel && db && eid){
     try{ var u1 = await db.from('jd_usuarios').select('*').eq('id',String(eid)).maybeSingle();
-      if(u1 && u1.data){ var ud = u1.data.datos_extra||{}; tel = _waVincNorm(ud.whatsapp||u1.data.whatsapp||u1.data.telefono); }
+      if(u1 && u1.data){ var ud = u1.data.datos_extra||{}; tel = _waVincNorm(ud.whatsapp||(u1.data.permisos&&u1.data.permisos.whatsapp)||u1.data.whatsapp||u1.data.telefono); }
     }catch(_){}
   }
   if(!tel && db && nom){
@@ -37274,7 +37300,7 @@ async function _waVincTelefonoEjecutivo(sol){
   }
   if(!tel && db && nom){
     try{ var u2 = await db.from('jd_usuarios').select('*').ilike('nombre', String(nom).trim()).limit(1);
-      if(u2 && u2.data && u2.data[0]){ var ud2 = u2.data[0].datos_extra||{}; tel = _waVincNorm(ud2.whatsapp||u2.data[0].whatsapp||u2.data[0].telefono); }
+      if(u2 && u2.data && u2.data[0]){ var ud2 = u2.data[0].datos_extra||{}; tel = _waVincNorm(ud2.whatsapp||(u2.data[0].permisos&&u2.data[0].permisos.whatsapp)||u2.data[0].whatsapp||u2.data[0].telefono); }
     }catch(_){}
   }
   if(!tel){ try{ var emps = JSON.parse(localStorage.getItem('jd_empleados')||'[]'); var em = emps.find(function(e){ return String(e.id)===String(eid) || (e.nombre && nom && e.nombre.toLowerCase()===String(nom).toLowerCase()); }); if(em) tel = _waVincNorm(em.whatsapp||em.telefono||em.celular); }catch(_){} }
@@ -37480,7 +37506,11 @@ async function waPerfilGuardar(probar){
   if(tel.length<10){ if(typeof toast==='function') toast('⚠️ Escribe tu número con código de país (ej: 573001234567)','warn'); return; }
   el.value = tel;
   if(probar){ var m=document.createElement('input'); m.id='wa-cfg-mitel'; m.value=tel; m.style.display='none'; document.body.appendChild(m); try{ await waProbarMiNumero(); } finally { m.remove(); } return; }
-  await _waGuardarMiTelefono(tel);
+  var _rg = await _waGuardarMiTelefono(tel);
+  if(_rg && !_rg.ok){
+    if(typeof toast==='function') toast('❌ El número quedó solo en este navegador; no se pudo guardar en el sistema'+(_rg.err?' ('+_rg.err+')':'')+'. Avísale al administrador.','error');
+    return;
+  }
   if(typeof toast==='function') toast('✅ Número guardado — recibirás los avisos de AION en tu WhatsApp','ok');
 }
 async function waProbarMiNumero(){

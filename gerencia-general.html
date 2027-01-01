@@ -109353,11 +109353,12 @@ function _rdEstRenderTable(rows, fabMods, resolveNom, estudio, desde, hasta, hor
 
   // Vista agrupada (perfil del ejecutivo comercial): estudios aliados + modelos referidos/independientes
   if (_o && _o.agrupar) {
-    tabla.innerHTML = _rdEstHtmlAgrupado({ o: _o, P: _P, plats: plats, days: days, matrix: matrix, matrixPlat: matrixPlat,
+    var _pnl = ''; try { _pnl = _rdiaPanelEstudios({ estudio: estudio, orderedMods: orderedMods, modStudio: window._rdEstModStudio || {}, modelTotals: modelTotals, matrix: matrix, matrixPlat: matrixPlat, horasDet: horasDet, plats: plats }, _o); } catch (_ep) {}
+    tabla.innerHTML = _pnl + _rdEstHtmlAgrupado({ o: _o, P: _P, plats: plats, days: days, matrix: matrix, matrixPlat: matrixPlat,
       modelTotals: modelTotals, modelPlatTotals: modelPlatTotals, horasMap: horasMap, orderedMods: orderedMods,
       modStudio: window._rdEstModStudio || {}, horasDet: horasDet || {}, grandTotal: grandTotal, colCount: colCount, fmtH: _fmtH, tc: _tc, hdrS: hdrS, hdrL: hdrL, cS: cS });
     window._rdEstDataBy = window._rdEstDataBy || {};
-    window._rdEstDataBy[_P] = { rows: rows, fabMods: fabMods, days: days, matrix: matrix, matrixPlat: matrixPlat, modelTotals: modelTotals, modelPlatTotals: modelPlatTotals, grandTotal: grandTotal, estudio: estudio, desde: desde, hasta: hasta, orderedMods: orderedMods, horasMap: horasMap, modStudio: window._rdEstModStudio || {}, nombreArchivo: _o.nombreArchivo || '' };
+    window._rdEstDataBy[_P] = { rows: rows, fabMods: fabMods, days: days, matrix: matrix, matrixPlat: matrixPlat, modelTotals: modelTotals, modelPlatTotals: modelPlatTotals, grandTotal: grandTotal, estudio: estudio, desde: desde, hasta: hasta, orderedMods: orderedMods, horasMap: horasMap, modStudio: window._rdEstModStudio || {}, nombreArchivo: _o.nombreArchivo || '' , horasDet: horasDet || {} };
     return;
   }
 
@@ -109474,10 +109475,11 @@ function _rdEstRenderTable(rows, fabMods, resolveNom, estudio, desde, hasta, hor
   html += '</tbody></table></div>';
   html += '<div style="padding:8px 14px;font-size:11px;color:var(--muted);border-top:1px solid var(--border)">Modelos en BD: <strong>' + fabMods.filter(function(n){ return !_isGlb(n); }).length + '</strong> · Con facturación en el período: <strong>' + modsConFactura.length + '</strong></div>';
 
+  try { html = _rdiaPanelEstudios({ estudio: estudio, orderedMods: orderedMods, modStudio: window._rdEstModStudio || {}, modelTotals: modelTotals, matrix: matrix, matrixPlat: matrixPlat, horasDet: horasDet, plats: plats }, _o) + html; } catch (_ep) {}
   tabla.innerHTML = html;
 
   // Guardar datos para exportar Excel
-  var _dataEst = { rows: rows, fabMods: fabMods, days: days, matrix: matrix, matrixPlat: matrixPlat, modelTotals: modelTotals, modelPlatTotals: modelPlatTotals, grandTotal: grandTotal, estudio: estudio, desde: desde, hasta: hasta, orderedMods: orderedMods, horasMap: horasMap };
+  var _dataEst = { rows: rows, fabMods: fabMods, days: days, matrix: matrix, matrixPlat: matrixPlat, modelTotals: modelTotals, modelPlatTotals: modelPlatTotals, grandTotal: grandTotal, estudio: estudio, desde: desde, hasta: hasta, orderedMods: orderedMods, horasMap: horasMap, horasDet: horasDet || {} };
   if (_o) {
     _dataEst.modStudio = window._rdEstModStudio || {};
     _dataEst.nombreArchivo = _o.nombreArchivo || '';
@@ -109692,6 +109694,1089 @@ function _rdEstFmtH(dec) {
   if (m === 60) { h++; m = 0; }
   return h + 'h' + (m > 0 ? ' ' + m + 'm' : '');
 }
+/* ═══════════════════════════════════════════════════════════════════════
+   p258 — PDF del "Detalle por día" con análisis de IA (AION)
+   Botón en el detalle de cada modelo / estudio. Recopila el período mostrado,
+   el historial (quincena a quincena), el Reto Estrella y las gestiones; pide a la IA un
+   análisis y un plan de trabajo; y arma un PDF con la identidad de la plataforma.
+   No modifica datos: solo lee. Si la IA falla, el PDF sale igual con las estadísticas.
+   ═══════════════════════════════════════════════════════════════════════ */
+window._rdiaCtx = window._rdiaCtx || {};
+window._rdiaSeq = window._rdiaSeq || 0;
+var _RDIA_MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+var _RDIA_DOW = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+
+function _rdiaHoy() { return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10); }
+function _rdiaEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\u0001/g, '<span style="background:#FCE4D6;border-bottom:1.5px solid #C55A11;font-weight:700">').replace(/\u0002/g, '</span>'); }
+function _rdiaTxt(s) { return _rdiaEsc(s).replace(/\n+/g, '<br>'); }
+function _rdiaAddDays(f, n) { var p = f.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10); }
+function _rdiaDiasEntre(a, b) { var x = a.split('-'), y = b.split('-'); return Math.round((Date.UTC(+y[0], +y[1] - 1, +y[2]) - Date.UTC(+x[0], +x[1] - 1, +x[2])) / 86400000); }
+function _rdiaFecha(f) { var p = String(f || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : (f || ''); }
+function _rdiaN(n) { return _estFmt(Math.round(Number(n) || 0)); }
+function _rdiaPct(x, dec) { if (x == null || !isFinite(x)) return '—'; return (Number(x)).toFixed(dec == null ? 1 : dec).replace('.', ',') + ' %'; }
+function _rdiaQuin(f) {
+  var p = f.split('-'), y = +p[0], m = +p[1], d = +p[2], q = d <= 15 ? 1 : 2;
+  var last = new Date(Date.UTC(y, m, 0)).getUTCDate(), mm = ('0' + m).slice(-2);
+  return { id: y + '-' + mm + '-Q' + q, desde: y + '-' + mm + '-' + (q === 1 ? '01' : '16'), hasta: y + '-' + mm + '-' + (q === 1 ? '15' : String(last)),
+           lbl: (q === 1 ? '1.ª' : '2.ª') + ' quincena de ' + _RDIA_MESES[m - 1] + ' ' + y, corto: (q === 1 ? '1Q ' : '2Q ') + _RDIA_MESES[m - 1].slice(0, 3) + ' ' + String(y).slice(2) };
+}
+/* Quincena de referencia del Reto Estrella: la última quincena COMPLETA dentro del período;
+   si ninguna está completa, la que tenga más días dentro del período (no la del último día, que puede tener un solo día). */
+function _rdiaQRef(desdeP, hastaP) {
+  var q = _rdiaQuin(desdeP), best = null, bestN = -1, lastFull = null, guard = 0;
+  while (guard++ < 40) {
+    var a = q.desde > desdeP ? q.desde : desdeP, b = q.hasta < hastaP ? q.hasta : hastaP, n = _rdiaDiasEntre(a, b) + 1;
+    if (q.desde >= desdeP && q.hasta <= hastaP) lastFull = q;
+    if (n >= bestN) { bestN = n; best = q; }
+    if (q.hasta >= hastaP) break;
+    q = _rdiaQuin(_rdiaAddDays(q.hasta, 1));
+  }
+  return lastFull || best;
+}
+function _rdiaPlatLabel(k) { var r = k; try { (_E3FB_PLATS || []).forEach(function (p) { if (p.key === k) r = p.label; }); } catch (e) {} return r; }
+
+/* ── Información de cada modelo (solo campos seguros: nunca credenciales) ── */
+function _rdiaParseFecha(x) {
+  x = String(x || '').trim(); var m;
+  if ((m = x.match(/^(\d{4})-(\d{2})-(\d{2})/))) return m[1] + '-' + m[2] + '-' + m[3];
+  if ((m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+function _rdiaAntig(f) {
+  if (!f) return '';
+  var d = _rdiaDiasEntre(f, _rdiaHoy()); if (!(d >= 0)) return '';
+  var meses = Math.floor(d / 30.4375), a = Math.floor(meses / 12), mm = meses % 12, t = [];
+  if (a) t.push(a + (a === 1 ? ' año' : ' años')); if (mm) t.push(mm + (mm === 1 ? ' mes' : ' meses'));
+  return t.length ? t.join(' y ') : (d + ' días');
+}
+function _rdiaHd(h) { return (Math.round((Number(h) || 0) * 100) / 100).toString().replace('.', ','); }
+function _rdiaModInfo(nom) {
+  var low = String(nom || '').trim().toLowerCase(), out = { nombre: nom, ids: [], re: 0, monitor: '', estado: '', estudio: '', ingreso: '', antig: '', nivel: '', categoria: '', plataformas: [] };
+  var mods = []; try { mods = (typeof getModelos === 'function' ? getModelos() : []) || []; } catch (e) {}
+  mods.forEach(function (m) {
+    var n = String((m.nombreAgencia || m.nombre) || '').trim().toLowerCase();
+    if (n !== low) return;
+    var dx = (m.datos_extra && typeof m.datos_extra === 'object') ? m.datos_extra : {};
+    if (m.id != null) out.ids.push(String(m.id));
+    var re = Number(m.reto_estrella || m.retoEstrella || 0) || 0;
+    if (re > out.re) out.re = re;
+    if (!out.monitor) out.monitor = String(m.monitor || dx.monitor || '').trim();
+    if (!out.estado) { try { out.estado = (typeof _jdEstadoActivo === 'function' ? (_jdEstadoActivo(m) ? 'Activa' : 'Inactiva') : String(m.estado || '')); } catch (e) { out.estado = String(m.estado || ''); } }
+    if (!out.estudio) out.estudio = String(m.nombreEstudio || dx.empresa || dx.nombreEstudio || '').trim();
+    if (!out.ingreso) out.ingreso = _rdiaParseFecha(m.fechaIngreso || dx.fechaIngreso || dx.fecha_ingreso || m.fecha_ingreso || '');
+    if (!out.nivel) out.nivel = String(dx.nivel || dx.level || m.nivel || '').trim();
+    if (!out.categoria) out.categoria = String(dx.categoria || m.categoria || '').trim();
+    /* solo el NOMBRE de cada plataforma; nunca usuarios ni claves */
+    (Array.isArray(m.plataformasCred) ? m.plataformasCred : []).forEach(function (pp) { var n = pp && (pp.nombre || pp.plataforma); if (n && out.plataformas.indexOf(String(n)) < 0) out.plataformas.push(String(n)); });
+  });
+  out.antig = _rdiaAntig(out.ingreso);
+  return out;
+}
+
+/* ── Agregación diaria igual a la del detalle (horas del día = plataforma con más tiempo) ── */
+function _rdiaDias(d, noms) {
+  var days = {}, names = noms && noms.length ? noms : Object.keys((d && d.matrix) || {});
+  names.forEach(function (n) {
+    var mt = ((d && d.matrix) || {})[n] || {}, mp = ((d && d.matrixPlat) || {})[n] || {}, hm = ((d && d.horasDet) || {})[n] || {};
+    Object.keys(mt).forEach(function (f) {
+      if (!(mt[f] || 0)) return;
+      var o = days[f] || (days[f] = { cr: 0, h: 0, p: {}, hp: {} });
+      o.cr += mt[f] || 0;
+      var hp = hm[f] || {}, mx = 0;
+      Object.keys(hp).forEach(function (k) { o.hp[k] = (o.hp[k] || 0) + hp[k]; if (hp[k] > mx) mx = hp[k]; });
+      o.h += mx;
+      var pp = mp[f] || {}; Object.keys(pp).forEach(function (k) { o.p[k] = (o.p[k] || 0) + pp[k]; });
+    });
+  });
+  return days;
+}
+function _rdiaPorQuincena(days) {
+  var out = {};
+  Object.keys(days).forEach(function (f) {
+    var o = days[f]; if (!o.cr) return;
+    var q = _rdiaQuin(f), a = out[q.id] || (out[q.id] = { id: q.id, lbl: q.lbl, corto: q.corto, desde: q.desde, hasta: q.hasta, cr: 0, h: 0, dias: 0, p: {} });
+    a.cr += o.cr; a.h += o.h; a.dias++;
+    Object.keys(o.p).forEach(function (k) { a.p[k] = (a.p[k] || 0) + o.p[k]; });
+  });
+  return Object.keys(out).sort().map(function (k) { return out[k]; });
+}
+
+/* ── Reutiliza el mismo cargador de Estadísticas (mismas reglas de cálculo) ── */
+function _rdiaCargarEst(opts, maxMs) {
+  return new Promise(function (resolve) {
+    var pfx = 'rdia' + Date.now() + '-', t = document.createElement('div'), s = document.createElement('div'), t0 = Date.now(), fin = false;
+    t.id = pfx + 't'; s.id = pfx + 's'; t.style.display = 'none'; s.style.display = 'none';
+    document.body.appendChild(t); document.body.appendChild(s);
+    var saveMS = window._rdEstModStudio;
+    function limpiar() { try { t.remove(); s.remove(); } catch (e) {} try { window._rdEstModStudio = saveMS; } catch (e) {} try { delete window._rdEstDataBy[pfx]; } catch (e) {} }
+    function cerrar(v) { if (fin) return; fin = true; limpiar(); resolve(v); }
+    var o = Object.assign({ __est: true, prefix: pfx, tablaId: t.id, summaryId: s.id, onError: function () { cerrar(null); } }, opts);
+    try { rdCargarEstadisticas(o); } catch (e) { return cerrar(null); }
+    (function poll() {
+      if (fin) return;
+      var d = window._rdEstDataBy && window._rdEstDataBy[pfx];
+      if (d) return cerrar(d);
+      if (Date.now() - t0 > 2500 && t.innerHTML && t.innerHTML.indexOf('\u27f3') < 0) return cerrar(null);   /* terminó sin datos */
+      if (Date.now() - t0 > (maxMs || 90000)) return cerrar(null);
+      setTimeout(poll, 400);
+    })();
+  });
+}
+
+/* ── Datos complementarios: Reto Estrella histórico, gestiones, multas ── */
+async function _rdiaMeta(cx) {
+  var db = (typeof _supaDb !== 'undefined') ? _supaDb : null, gc = null;
+  try { gc = (typeof _gcDb === 'function') ? _gcDb() : db; } catch (e) { gc = db; }
+  var infos = cx.noms.map(_rdiaModInfo), meta = { infos: infos, reHist: [], gestion: [], multas: [], racha: null, estudioInfo: null, horarioBase: [], horarioBaseHoras: 0, solicitudes: [], capac: [], capacOk: false, pagos: [], pagosOk: false, perfilGrupo: [], grupoCob: null, asis: null, verif: null };
+  var ids = []; infos.forEach(function (i) { i.ids.forEach(function (x) { if (ids.indexOf(x) < 0) ids.push(x); }); });
+  if (!db) return meta;
+  /* Reto Estrella vigente: columna oficial modelos.reto_estrella */
+  try {
+    for (var k = 0; k < ids.length; k += 100) {
+      var r = await db.from('modelos').select('id,reto_estrella').in('id', ids.slice(k, k + 100));
+      (r.data || []).forEach(function (row) { var re = Number(row.reto_estrella) || 0; infos.forEach(function (i) { if (i.ids.indexOf(String(row.id)) >= 0 && re > 0) i.re = re; }); });
+    }
+  } catch (e) {}
+  var nombres = infos.map(function (i) { return i.nombre; });
+  try {
+    var rh = await db.from('re_historico').select('modelo_nombre,periodo,meta_creditos,creditos_logrados,cumplio,bono_generado').in('modelo_nombre', nombres.slice(0, 300)).order('periodo', { ascending: false }).limit(cx.esEstudio ? 700 : 30);
+    meta.reHist = rh.data || [];
+  } catch (e) {}
+  if (!cx.esEstudio && ids.length) {
+    try { var rr = await db.from('rachas_modelos').select('racha_actual,cumplio_re,periodo').in('model_id', ids).order('periodo', { ascending: false }).limit(1); meta.racha = (rr.data || [])[0] || null; } catch (e) {}
+    try {
+      var rg = await gc.from('gc_registros').select('created_at,tipo_gestion,descripcion,estrategias,respuesta,dificultades,aspectos_positivos,resultado,recomendaciones,compromisos,observaciones').in('entidad_id', ids).order('created_at', { ascending: false }).limit(12);
+      var cut = function (s) { s = String(s || '').trim(); return s.length > 350 ? s.slice(0, 350) + '…' : s; };
+      meta.gestion = (rg.data || []).map(function (g) {
+        var tg = g.tipo_gestion; if (Array.isArray(tg)) tg = tg.join(', ');
+        return { fecha: String(g.created_at || '').slice(0, 10), tipo: cut(tg), descripcion: cut(g.descripcion), estrategias: cut(g.estrategias), respuesta: cut(g.respuesta), dificultades: cut(g.dificultades), positivos: cut(g.aspectos_positivos), resultado: cut(g.resultado), recomendaciones: cut(g.recomendaciones), compromisos: cut(g.compromisos) };
+      });
+    } catch (e) {}
+    try {
+      var rc = await db.from('jd_capacitacion_reservas').select('estado,fecha_reserva,modalidad_asistencia,jd_capacitaciones(nombre,fecha,modalidad)').in('usuario_nombre', nombres.slice(0, 5)).order('fecha_reserva', { ascending: false }).limit(12);
+      if (!rc.error) { meta.capac = (rc.data || []).map(function (c) { var cp = c.jd_capacitaciones || {}; return { capacitacion: cp.nombre || 'Sin nombre', fecha: String(cp.fecha || c.fecha_reserva || '').slice(0, 10), modalidad: cp.modalidad || c.modalidad_asistencia || '', estado: c.estado }; }); meta.capacOk = true; }
+    } catch (e) {}
+    if (_rdiaRolAdmin()) {
+      try {
+        var rl = await db.from('liquidaciones').select('periodo,created_at,estado_colilla,datos_extra').in('modelo_id', ids).order('created_at', { ascending: false }).limit(10);
+        if (!rl.error) { meta.pagosOk = true; meta.pagos = (rl.data || []).map(function (c) { var dx = (c.datos_extra && typeof c.datos_extra === 'object') ? c.datos_extra : {}; var nt = Number(dx.total_neto_cop); return { periodo: c.periodo || '', fecha: String(c.created_at || '').slice(0, 10), estado: dx.estado_colilla || c.estado_colilla || 'pendiente', neto_cop: isFinite(nt) && nt > 0 ? nt : null }; }); }
+      } catch (e) {}
+    }
+    try {
+      var rm = await db.from('multas_registros').select('*').in('modelo_id', ids).order('created_at', { ascending: false }).limit(15);
+      var keep = ['fecha', 'created_at', 'tipo', 'tipo_multa', 'motivo', 'concepto', 'descripcion', 'monto', 'valor', 'estado'];
+      meta.multas = (rm.data || []).map(function (m) { var o = {}; keep.forEach(function (k2) { if (m[k2] != null && m[k2] !== '') o[k2] = (typeof m[k2] === 'string' && m[k2].length > 200) ? m[k2].slice(0, 200) + '…' : m[k2]; }); return o; });
+    } catch (e) {}
+  }
+  if (ids.length) {
+    try {
+      var rb = await db.from('horario_base').select('*').eq('activo', true).in('modelo_id', ids), tot = 0;
+      meta.horarioBase = (rb.data || []).map(function (r) { var hh = 0; try { hh = _horbHoras(r.desde, r.hasta); } catch (e2) {} tot += hh; return { dia: r.dia, desde: r.desde, hasta: r.hasta, horas: Math.round(hh * 100) / 100 }; });
+      meta.horarioBaseHoras = Math.round(tot * 100) / 100;
+    } catch (e) {}
+    try {
+      var rs = await db.from('horario_solicitudes').select('*').in('modelo_id', ids).order('created_at', { ascending: false }).limit(8);
+      var keepS = ['semana', 'estado', 'tipo', 'motivo', 'detalle', 'dia', 'desde', 'hasta', 'created_at', 'respuesta', 'nota_resolucion'];
+      meta.solicitudes = (rs.data || []).map(function (r) { var o = {}; keepS.forEach(function (k2) { if (r[k2] != null && r[k2] !== '') o[k2] = (typeof r[k2] === 'string' && r[k2].length > 200) ? r[k2].slice(0, 200) + '…' : r[k2]; }); return o; });
+    } catch (e) {}
+  }
+  if (cx.esEstudio && ids.length) { try { await _rdiaMetaGrupo(cx, meta, db, ids, infos); } catch (e) {} }
+  return meta;
+}
+
+/* Perfil agregado de un estudio o del grupo: multas, capacitaciones y colillas (esta última solo para gerencia/administración) */
+async function _rdiaMetaGrupo(cx, meta, db, ids, infos) {
+  var rows = {}, R = function (n) { return rows[n] || (rows[n] = { modelo: n, multas_90d: 0, capacitaciones_asistio: 0, capacitaciones_no_asistio: 0, capacitaciones_reservadas: 0, colillas_pagadas_90d: 0, neto_pagado_90d_cop: 0 }); };
+  var porId = {}, nombres = [];
+  infos.forEach(function (i) { nombres.push(i.nombre); i.ids.forEach(function (x) { porId[x] = i.nombre; }); });
+  var desde90 = _rdiaAddDays(_rdiaHoy(), -89), chunk = function (a, n) { var o = []; for (var k = 0; k < a.length; k += n) o.push(a.slice(k, k + n)); return o; };
+  meta.grupoCob = { multas: false, capac: false, pagos: false, pagosRestringido: !_rdiaRolAdmin() };
+  var cm = chunk(ids, 100);
+  try {
+    for (var a = 0; a < cm.length; a++) { var r1 = await db.from('multas_registros').select('modelo_id,created_at').in('modelo_id', cm[a]).gte('created_at', desde90).limit(1000); if (r1.error) throw r1.error; (r1.data || []).forEach(function (x) { if (porId[x.modelo_id]) R(porId[x.modelo_id]).multas_90d++; }); }
+    meta.grupoCob.multas = true;
+  } catch (e) {}
+  try {
+    var cn = chunk(nombres, 100);
+    for (var b = 0; b < cn.length; b++) { var r2 = await db.from('jd_capacitacion_reservas').select('usuario_nombre,estado').in('usuario_nombre', cn[b]).limit(2000); if (r2.error) throw r2.error; (r2.data || []).forEach(function (x) { var o = R(x.usuario_nombre); if (x.estado === 'asistio') o.capacitaciones_asistio++; else if (x.estado === 'no_asistio') o.capacitaciones_no_asistio++; else if (x.estado === 'confirmada') o.capacitaciones_reservadas++; }); }
+    meta.grupoCob.capac = true;
+  } catch (e) {}
+  if (_rdiaRolAdmin()) {
+    try {
+      for (var c = 0; c < cm.length; c++) { var r3 = await db.from('liquidaciones').select('modelo_id,created_at,estado_colilla,datos_extra').in('modelo_id', cm[c]).gte('created_at', desde90).limit(1000); if (r3.error) throw r3.error; (r3.data || []).forEach(function (x) { var dx = (x.datos_extra && typeof x.datos_extra === 'object') ? x.datos_extra : {}, est = dx.estado_colilla || x.estado_colilla, nt = Number(dx.total_neto_cop) || 0; if (porId[x.modelo_id] && est === 'pagada' && nt > 0) { var o = R(porId[x.modelo_id]); o.colillas_pagadas_90d++; o.neto_pagado_90d_cop += nt; } }); }
+      meta.grupoCob.pagos = true;
+    } catch (e) {}
+  }
+  meta.perfilGrupo = Object.keys(rows).map(function (k) { return rows[k]; });
+}
+
+/* ── Asistencia y excusas (mismo cálculo del módulo Control de Asistencia) ── */
+function _rdiaAsisTxt(o) {
+  var ex = o.exc, mot = ex ? (ex.motivo_txt + (ex.detalle ? ' — ' + ex.detalle : '')) : '';
+  if (o.estado === 'asistio') return 'Asistió' + (o.rev ? ' (facturó sin horas registradas)' : '');
+  if (o.estado === 'parcial') return 'Asistió parcialmente (' + _rdiaHd(o.horas) + ' h de ' + _rdiaHd(o.prog) + ' h)' + (ex ? ' · Excusa ' + ex.estado + ': ' + mot : ' · Sin excusa registrada');
+  if (o.estado === 'justificada') return (o.horas > 0 ? 'Asistió parcialmente (' + _rdiaHd(o.horas) + ' h de ' + _rdiaHd(o.prog) + ' h)' : 'No asistió') + ' · Justificada (excusa aprobada): ' + mot;
+  if (o.estado === 'no_asistio') return 'No asistió' + (ex ? ' · Excusa ' + ex.estado + ': ' + mot : ' · Sin excusa registrada');
+  return 'Sin dato (día sin cerrar o con importación incompleta)';
+}
+function _rdiaAsisRes(arr) {
+  var r = { turnos: arr.length, asistio: 0, parcial: 0, no_asistio: 0, justificada: 0, sin_dato: 0, sin_excusa_registrada: 0, con_excusa: 0, excusas_pendientes: 0, horas_programadas: 0, horas_conectadas: 0 };
+  arr.forEach(function (o) {
+    r[o.estado] = (r[o.estado] || 0) + 1; r.horas_programadas += o.prog || 0; r.horas_conectadas += o.horas || 0;
+    if (o.exc) { r.con_excusa++; if (o.exc.estado === 'pendiente') r.excusas_pendientes++; }
+    if ((o.estado === 'no_asistio' || o.estado === 'parcial') && !o.exc) r.sin_excusa_registrada++;
+  });
+  var ev = r.asistio + r.parcial + r.no_asistio + r.justificada;
+  r.pct_asistencia = ev ? Math.round((r.asistio + r.parcial) / ev * 1000) / 10 : null;
+  r.cumplimiento_horas_pct = r.horas_programadas > 0 ? Math.round(r.horas_conectadas / r.horas_programadas * 1000) / 10 : null;
+  r.horas_programadas = Math.round(r.horas_programadas * 100) / 100; r.horas_conectadas = Math.round(r.horas_conectadas * 100) / 100;
+  return r;
+}
+async function _rdiaAsis(cx, meta) {
+  if (typeof asisCargar !== 'function') return { error: 'el módulo de asistencia no está disponible' };
+  var desdeP = cx.days[0].fecha, hastaP = cx.days[cx.days.length - 1].fecha, hoy = _rdiaHoy();
+  var hastaA = hastaP > hoy ? hoy : hastaP;
+  if (hastaA < desdeP) return { error: 'el período es posterior a hoy' };
+  var d90 = _rdiaAddDays(hastaA, -89), desdeA = cx.esEstudio ? desdeP : (d90 < desdeP ? d90 : desdeP);
+  var ids = {}; meta.infos.forEach(function (i) { i.ids.forEach(function (x) { ids[x] = i.nombre; }); });
+  if (!Object.keys(ids).length) return { error: 'no se encontró la ficha de la modelo en el sistema' };
+  var lista = [];
+  try {
+    if (cx.esEstudio) lista.push(await asisCargar(desdeA, hastaA));
+    else { var lst = Object.keys(ids).slice(0, 3); for (var i = 0; i < lst.length; i++) lista.push(await asisCargar(desdeA, hastaA, lst[i])); }
+  } catch (e) { return { error: (e && e.message) || 'no se pudo consultar el sistema de horarios' }; }
+  var byKey = {};
+  lista.forEach(function (res) {
+    Object.keys((res && res.md) || {}).forEach(function (k) {
+      var o = res.md[k]; if (!ids[o.mid] || o.fecha > hastaA) return;
+      var ky = cx.esEstudio ? (o.mid + '|' + o.fecha) : o.fecha, prev = byKey[ky]; if (prev && prev.prog >= o.prog) return;
+      var ex = null;
+      if (o.exc) { var mt = o.exc.motivo, lbl = mt; try { (ASIS_MOTIVOS || []).forEach(function (pp) { if (pp[0] === mt) lbl = pp[1]; }); } catch (e2) {} ex = { estado: o.exc.estado || 'pendiente', motivo: mt, motivo_txt: lbl || 'Sin motivo', detalle: String(o.exc.detalle || '').slice(0, 220), nota: String(o.exc.nota_resolucion || '').slice(0, 160) }; }
+      byKey[ky] = { mid: o.mid, modelo: ids[o.mid], fecha: o.fecha, prog: o.prog || 0, horas: o.horas || 0, cred: o.cred || 0, estado: o.estado, rev: !!o.rev, exc: ex };
+    });
+  });
+  var dias = Object.keys(byKey).map(function (k) { return byKey[k]; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : (a.fecha > b.fecha ? 1 : (a.modelo < b.modelo ? -1 : 1)); });
+  dias.forEach(function (o) { o.txt = _rdiaAsisTxt(o); });
+  var enP = dias.filter(function (o) { return o.fecha >= desdeP && o.fecha <= hastaP; });
+  var out = { desde: desdeA, hasta: hastaA, periodo: _rdiaAsisRes(enP), enPeriodo: enP, ultimos: cx.esEstudio ? null : _rdiaAsisRes(dias), porModelo: [] };
+  if (!cx.esEstudio) { var prog = {}; enP.forEach(function (o) { prog[o.fecha] = 1; }); out.facturo_sin_turno = cx.days.filter(function (d) { return !prog[d.fecha]; }).length; }
+  else {
+    var pm = {}; enP.forEach(function (o) { (pm[o.modelo] = pm[o.modelo] || []).push(o); });
+    out.porModelo = Object.keys(pm).map(function (n) { var r = _rdiaAsisRes(pm[n]); return { modelo: n, turnos: r.turnos, asistio: r.asistio, parcial: r.parcial, no_asistio: r.no_asistio, justificada: r.justificada, sin_excusa_registrada: r.sin_excusa_registrada, excusas_pendientes: r.excusas_pendientes }; })
+      .filter(function (r) { return r.no_asistio || r.parcial || r.justificada; }).sort(function (a, b) { return (b.no_asistio + b.parcial) - (a.no_asistio + a.parcial); }).slice(0, 30);
+  }
+  return out;
+}
+
+/* ── Verificación automática: cifras citadas por la IA que no están en los datos ── */
+function _rdiaVerificar(ia, P) {
+  var nums = [];
+  (function walk(x) {
+    if (x == null) return;
+    if (typeof x === 'number') { if (isFinite(x)) nums.push(Math.abs(x)); }
+    else if (typeof x === 'string') { (x.match(/\d+(?:\.\d+)?/g) || []).forEach(function (t) { nums.push(parseFloat(t)); }); }
+    else if (typeof x === 'object') Object.keys(x).forEach(function (k) { walk(x[k]); });
+  })(P);
+  var txt = [];
+  ['resumen_ejecutivo', 'analisis_historico'].forEach(function (k) { if (ia[k]) txt.push(ia[k]); });
+  if (ia.diagnostico) { txt.push(ia.diagnostico.explicacion); [].concat(ia.diagnostico.fortalezas || [], ia.diagnostico.debilidades || []).forEach(function (t) { txt.push(t); }); }
+  (ia.hallazgos || []).forEach(function (h) { txt.push(h.evidencia); txt.push(h.impacto); });
+  if (ia.reto_estrella) { txt.push(ia.reto_estrella.lectura); txt.push(ia.reto_estrella.brecha); txt.push(ia.reto_estrella.estado); }
+  if (ia.asistencia) { txt.push(ia.asistencia.lectura); }
+  var rev = 0, mal = [];
+  txt.forEach(function (t) {
+    String(t || '').replace(/\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{5,}(?:,\d+)?/g, function (m) {
+      var v = parseFloat(m.replace(/\./g, '').replace(',', '.')); if (!isFinite(v)) return m;
+      rev++;
+      var ok = nums.some(function (b) { return Math.abs(v - b) <= Math.max(2, 0.006 * b); });
+      if (!ok && mal.indexOf(m) < 0) mal.push(m);
+      return m;
+    });
+  });
+  return { revisadas: rev, noCoinciden: mal.slice(0, 8), todas: mal };
+}
+/* Resalta en el texto de la IA las cifras que no coinciden con los datos (se ven con fondo naranja en el PDF). */
+function _rdiaMarcar(ia, lista) {
+  if (!lista || !lista.length) return;
+  var mk = function (t) {
+    if (typeof t !== 'string' || !t) return t;
+    lista.forEach(function (m) { t = t.replace(new RegExp('(^|[^\\d.,])' + m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\d]|[.,]\\d)', 'g'), '$1\u0001' + m + '\u0002'); });
+    return t;
+  };
+  var obj = function (o, ks) { if (o) ks.forEach(function (k) { if (typeof o[k] === 'string') o[k] = mk(o[k]); else if (Array.isArray(o[k])) o[k] = o[k].map(mk); }); };
+  obj(ia, ['resumen_ejecutivo', 'analisis_historico']);
+  obj(ia.diagnostico, ['explicacion', 'fortalezas', 'debilidades']);
+  (ia.hallazgos || []).forEach(function (h) { obj(h, ['evidencia', 'impacto']); });
+  obj(ia.reto_estrella, ['estado', 'lectura', 'brecha']);
+  obj(ia.asistencia, ['lectura']);
+}
+
+/* ── Historial (último año para una modelo; 5 quincenas para un estudio) ── */
+async function _rdiaHist(cx, meta) {
+  var hastaP = cx.days[cx.days.length - 1].fecha, qAct = _rdiaQRef(cx.days[0].fecha, hastaP), hoy = _rdiaHoy();
+  var histHasta = qAct.hasta < hoy ? qAct.hasta : hoy; if (histHasta < hastaP) histHasta = hastaP;
+  var desde = qAct.desde, nQ = cx.esEstudio ? 5 : 26;
+  for (var i = 0; i < nQ; i++) desde = _rdiaQuin(_rdiaAddDays(desde, -1)).desde;
+  var opts;
+  if (cx.esGlobal) opts = Object.assign({}, (cx.scope && cx.scope.histOpts) || { estudio: '__todos__' }, { desde: desde, hasta: histHasta });
+  else if (cx.esEstudio) opts = { estudio: cx.estudioNombre, desde: desde, hasta: histHasta };
+  else {
+    var so = {}; meta.infos.forEach(function (i) { i.ids.forEach(function (x) { so[x] = true; }); });
+    if (!Object.keys(so).length) return null;
+    opts = { estudio: '__todos__', desde: desde, hasta: histHasta, soloIds: so, sinGlobal: true };
+  }
+  var d = await _rdiaCargarEst(opts, cx.esEstudio ? 120000 : 60000);
+  if (!d) return null;
+  var days = _rdiaDias(d, null);
+  return { desde: desde, hasta: histHasta, qAct: qAct, days: days, quincenas: _rdiaPorQuincena(days), data: d };
+}
+
+/* ── Reto Estrella de la quincena de referencia (ver _rdiaQRef) ── */
+function _rdiaRe(re, qAct, cr) {
+  if (!(re > 0)) return null;
+  var hoy = _rdiaHoy(), cerrada = hoy > qAct.hasta, faltan = Math.max(0, re - cr);
+  var dr = cerrada ? 0 : (hoy < qAct.desde ? _rdiaDiasEntre(qAct.desde, qAct.hasta) + 1 : _rdiaDiasEntre(hoy, qAct.hasta) + 1);
+  return { meta: re, creditos: cr, pct: cr / re * 100, faltan: faltan, cerrada: cerrada, cumplio: cr >= re, dias_restantes: dr, requerido_por_dia: dr > 0 ? Math.ceil(faltan / dr) : 0 };
+}
+
+/* ── Paquete de datos para la IA ── */
+function _rdiaPayload(cx, meta, hist) {
+  var hastaP = cx.days[cx.days.length - 1].fecha, desdeP = cx.days[0].fecha, qAct = _rdiaQRef(desdeP, hastaP);
+  var best = cx.days.slice().sort(function (a, b) { return b.cr - a.cr; })[0], worst = cx.days.filter(function (d) { return d.cr > 0; }).sort(function (a, b) { return a.cr - b.cr; })[0];
+  var nDias = cx.days.length, rango = _rdiaDiasEntre(desdeP, hastaP) + 1;
+  var pl = cx.plats.map(function (p) { return { plataforma: p.label, creditos: Math.round(cx.platCr[p.key] || 0), pct_del_total: cx.totCr ? Math.round((cx.platCr[p.key] || 0) / cx.totCr * 1000) / 10 : 0, horas: Math.round((cx.platH[p.key] || 0) * 10) / 10,
+    creditos_por_hora: (cx.platH[p.key] || 0) > 0 ? Math.round((cx.platCr[p.key] || 0) / cx.platH[p.key]) : null }; });
+  var P = {
+    tipo: cx.esGlobal ? 'grupo_global' : (cx.esEstudio ? 'estudio' : 'modelo'), nombre: cx.nombreLimpio, alcance: cx.esGlobal ? (cx.scope && cx.scope.etiqueta) || cx.nombreLimpio : undefined, fecha_generacion: _rdiaHoy(),
+    periodo: { desde: desdeP, hasta: hastaP, dias_del_rango: rango, dias_con_facturacion: nDias, dias_sin_facturacion: rango - nDias, total_creditos: Math.round(cx.totCr), promedio_por_dia_facturado: Math.round(cx.totCr / nDias),
+      horas_totales: Math.round(cx.totH * 10) / 10, creditos_por_hora: cx.totH > 0 ? Math.round(cx.totCr / cx.totH) : null, mejor_dia: best ? { fecha: best.fecha, creditos: Math.round(best.cr) } : null, dia_mas_bajo_con_facturacion: worst ? { fecha: worst.fecha, creditos: Math.round(worst.cr) } : null,
+      por_plataforma: pl, detalle_diario: cx.days.map(function (d) { var o = { f: d.fecha, cr: Math.round(d.cr), h: Math.round(d.h * 10) / 10 }; Object.keys(d.p).forEach(function (k) { if (d.p[k]) o[k] = Math.round(d.p[k]); }); return o; }) },
+    quincena_de_referencia: { id: qAct.id, desde: qAct.desde, hasta: qAct.hasta }
+  };
+  var crQ = 0;
+  if (hist) hist.quincenas.forEach(function (q) { if (q.id === qAct.id) crQ = q.cr; });
+  else cx.days.forEach(function (d) { if (d.fecha >= qAct.desde && d.fecha <= qAct.hasta) crQ += d.cr; });
+  if (!cx.esEstudio) {
+    var inf = meta.infos[0] || {};
+    P.modelo = { monitor: inf.monitor || 'Sin dato', estado: inf.estado || 'Sin dato', estudio: inf.estudio || 'Sin dato', reto_estrella_por_quincena: inf.re || 0, racha_actual_re: meta.racha ? meta.racha.racha_actual : null,
+      fecha_ingreso: inf.ingreso || 'Sin dato', antiguedad: inf.antig || 'Sin dato', nivel: inf.nivel || 'Sin dato', categoria: inf.categoria || 'Sin dato', plataformas_asignadas: inf.plataformas.length ? inf.plataformas : 'Sin dato',
+      horario_base_semanal: meta.horarioBase.length ? { turnos: meta.horarioBase, horas_por_semana: meta.horarioBaseHoras } : 'Sin horario base registrado' };
+    if (meta.solicitudes.length) P.modelo.solicitudes_de_horario_recientes = meta.solicitudes;
+    P.reto_estrella_quincena_de_referencia = _rdiaRe(inf.re, qAct, crQ) || 'Sin Reto Estrella asignado en la ficha';
+  } else {
+    var filas = [], cumplen = 0, conRe = 0;
+    if (hist) {
+      var dd = hist.data, gq = hist.qAct;
+      Object.keys(dd.matrix || {}).forEach(function (n) {
+        if (String(n).indexOf('\ud83d\udcca') === 0) return;   /* fila sintética Global Estudio */
+        var inf2 = _rdiaModInfo(n), mt = dd.matrix[n] || {}, cq = 0, ct = 0;
+        Object.keys(mt).forEach(function (f) { ct += mt[f] || 0; if (f >= gq.desde && f <= gq.hasta) cq += mt[f] || 0; });
+        var re2 = _rdiaRe(inf2.re, gq, cq);
+        if (re2) { conRe++; if (re2.cumplio) cumplen++; }
+        var pdias = 0, pcr = 0;
+        var mp = dd.matrix[n] || {}; Object.keys(mp).forEach(function (f) { if (f >= desdeP && f <= hastaP) { pcr += mp[f] || 0; pdias++; } });
+        filas.push({ modelo: n, monitor: inf2.monitor || null, reto_estrella: inf2.re || 0, creditos_periodo: Math.round(pcr), dias_periodo: pdias, creditos_quincena_ref: Math.round(cq), pct_re_quincena_ref: re2 ? Math.round(re2.pct * 10) / 10 : null });
+      });
+      filas = filas.filter(function (f) { return f.creditos_periodo || f.creditos_quincena_ref; }).sort(function (a, b) { return b.creditos_periodo - a.creditos_periodo; });
+    }
+    P.estudio = { modelos_con_facturacion: filas.length, modelos_con_reto_asignado: conRe, modelos_que_cumplen_reto_quincena_ref: cumplen, modelos: filas.slice(0, 45) };
+    P._filasEstudio = filas;
+  }
+  if (cx.esGlobal && cx.porEstudio && cx.porEstudio.length) {
+    var totG = cx.porEstudio.reduce(function (a, g) { return a + (g.creditos || 0); }, 0);
+    P.por_estudio = cx.porEstudio.slice().sort(function (a, b) { return b.creditos - a.creditos; }).map(function (g) { return { estudio: g.nombre, modelos_con_facturacion: g.modelos_con_facturacion, creditos: g.creditos, pct_del_total: totG ? Math.round(g.creditos / totG * 1000) / 10 : 0, horas: g.horas, creditos_por_hora: g.horas > 0 ? Math.round(g.creditos / g.horas) : null }; });
+  }
+  if (!cx.esEstudio) {
+    if (meta.capacOk) P.capacitaciones_recientes = meta.capac.length ? meta.capac : 'Sin reservas de capacitaciones registradas para esta modelo.';
+    if (meta.pagosOk) P.pagos_recientes_colillas = meta.pagos.length ? meta.pagos : 'Sin colillas registradas.';
+  } else if (meta.perfilGrupo && meta.perfilGrupo.length) {
+    var pgm = meta.perfilGrupo.slice().sort(function (a, b) { return (b.multas_90d + b.capacitaciones_no_asistio) - (a.multas_90d + a.capacitaciones_no_asistio); }).slice(0, 60);
+    P.perfil_modelos_90_dias = { nota: 'Conteos de los últimos 90 días tomados de multas, capacitaciones' + (meta.grupoCob && meta.grupoCob.pagos ? ' y colillas pagadas' : '') + '; solo aparecen modelos con algún registro.', modelos: pgm };
+  }
+  if (meta.asis && !meta.asis.error) {
+    var A = meta.asis;
+    P.asistencia_y_horarios = { fuente: 'Módulo Control de Asistencia: turnos programados frente a horas de conexión y facturación, con las excusas registradas', rango_consultado: A.desde + ' a ' + A.hasta, resumen_del_periodo: A.periodo,
+      dias_sin_cerrar_o_sin_dato: A.periodo.sin_dato,
+      dias_irregulares_del_periodo: A.enPeriodo.filter(function (o) { return o.estado === 'parcial' || o.estado === 'no_asistio' || o.estado === 'justificada'; }).slice(0, 60).map(function (o) {
+        return { modelo: cx.esEstudio ? o.modelo : undefined, fecha: o.fecha, situacion: o.txt, horas_programadas: _rdiaHd(o.prog), horas_conectadas: _rdiaHd(o.horas), creditos: Math.round(o.cred) }; }) };
+    if (!cx.esEstudio) { P.asistencia_y_horarios.ultimos_90_dias = A.ultimos; P.asistencia_y_horarios.dias_facturados_sin_turno_programado_en_el_periodo = A.facturo_sin_turno; }
+    else P.asistencia_y_horarios.modelos_con_irregularidades = A.porModelo;
+  } else if (meta.asis) P.asistencia_y_horarios = 'No disponible: ' + meta.asis.error;
+  if (hist) P.historico_quincenas = hist.quincenas.slice(-26).map(function (q) { return { quincena: q.id, creditos: Math.round(q.cr), horas: Math.round(q.h * 10) / 10, dias_activos: q.dias, creditos_por_hora: q.h > 0 ? Math.round(q.cr / q.h) : null, plataformas: Object.keys(q.p).reduce(function (a, k) { a[_rdiaPlatLabel(k)] = Math.round(q.p[k]); return a; }, {}) }; });
+  else P.historico_quincenas = 'No se pudo cargar el historial.';
+  if (meta.reHist.length) P.historial_reto_estrella_oficial = (cx.esEstudio ? meta.reHist.slice(0, 60) : meta.reHist.slice(0, 16)).map(function (r) { return { modelo: cx.esEstudio ? r.modelo_nombre : undefined, periodo: r.periodo, meta: r.meta_creditos, logrado: r.creditos_logrados, cumplio: r.cumplio }; });
+  if (meta.gestion.length) P.gestiones_recientes_del_monitor = meta.gestion;
+  if (meta.multas.length) P.multas_recientes = meta.multas;
+  return P;
+}
+
+/* ── Conexión con la IA (backend seguro de AION; sin llaves en la página) ── */
+var _RDIA_SYSTEM = 'Eres el Director de Inteligencia Empresarial y estratega comercial de Fornax Studios y del Grupo Empresarial J&D (estudios webcam). ' +
+  'Recibes datos reales del sistema sobre una modelo o un estudio y debes entregar un análisis ejecutivo y un plan de trabajo concreto.\n\n' +
+  'REGLAS OBLIGATORIAS:\n' +
+  '- Usa SOLO los datos recibidos. No inventes cifras, horas, gestiones ni hechos. Si falta un dato, dilo.\n' +
+  '- Distingue hechos (con su evidencia numérica), hipótesis y recomendaciones.\n' +
+  '- Todas las cifras de créditos ya están normalizadas a créditos (Streamate y LiveJasmin ya convertidos). Usa formato colombiano: miles con punto y decimales con coma (1.250.000 cr.; 12,5 %).\n' +
+  '- El Reto Estrella (RE) es la meta de créditos por quincena (1 al 15 y 16 al fin de mes). NUNCA propongas reducir el Reto Estrella: el objetivo es lograrlo. Cumplir el RE elimina las multas de la quincena. Las multas no son una fuente de ingreso.\n' +
+  '- Los valores requerido_por_dia, faltan y dias_restantes ya vienen calculados: úsalos tal cual, no los recalcules.\n' +
+  '- Prioriza sostenibilidad: retención de la modelo, bienestar, crecimiento rentable. No sugieras conductas que pongan en riesgo su bienestar (jornadas excesivas). Considera la relación créditos por hora.\n' +
+  '- Nada de recomendaciones genéricas de relleno: cada acción debe salir de un dato (plataforma, día de la semana, hora, brecha, tendencia histórica, gestiones previas).\n' +
+  '- No atribuyas una caída a una causa sin evidencia; plantéala como hipótesis.\n' +
+  '- No menciones credenciales, contraseñas ni datos bancarios. La IA apoya la decisión; no reemplaza el criterio humano.\n' +
+  '- ASISTENCIA Y EXCUSAS: el bloque asistencia_y_horarios viene del módulo Control de Asistencia (turnos programados frente a horas de conexión y facturación). Para cada día en que la modelo no asistió o asistió parcialmente, indica con claridad si hay excusa registrada (motivo, detalle y estado: aprobada, pendiente o rechazada) o si NO hay excusa registrada. Nunca inventes motivos ni afirmes que faltó un día sin que el dato lo indique. Distingue los días sin dato (sin cerrar) de las inasistencias. Un día sin facturación no siempre es una inasistencia: guíate por el estado calculado.\n' +
+  '- PERFIL: usa el perfil (antigüedad, nivel, plataformas asignadas, horario base semanal, solicitudes de horario y gestiones del monitor) para que cada recomendación sea específica de esta modelo.\n' +
+  '- CAPACITACIONES Y PAGOS: capacitaciones_recientes (reservas y su estado) y pagos_recientes_colillas (netos en COP) son contexto del perfil. Úsalos para identificar formación pendiente, constancia y estabilidad; nunca propongas castigos ni descuentos y no muestres montos individuales de pago en un análisis de estudio o de grupo. Si un dato no viene en el paquete, di que no está disponible.\n' +
+  '- ALCANCE GLOBAL (tipo grupo_global): analiza todo el conjunto, compara los estudios entre sí con por_estudio (participación, créditos por hora, concentración), identifica los estudios y modelos que más aportan y los que requieren acompañamiento, y llena comparativo_estudios con una lectura y una acción por estudio.\n' +
+  '- CIFRAS: cita únicamente cifras que aparezcan en los datos recibidos y no hagas cálculos propios salvo porcentajes simples. Las metas nuevas que propongas deben presentarse como metas, nunca como hechos.\n' +
+  '- Escribe en español formal empresarial, directo y sin adornos. No uses emojis ni markdown.\n' +
+  '- FORMATO ESTRICTO DE LOS TEXTOS: cada valor de texto es una frase o párrafo en prosa normal. NUNCA uses corchetes [ ], llaves { }, marcadores de posición (como [Nombre] o [dato]), listas con guiones, asteriscos, almohadillas ni JSON dentro de un texto. Si un dato no existe, no lo menciones (no dejes huecos ni marcadores). Escribe los nombres de modelos, monitores y estudios exactamente como vienen en los datos.\n' +
+  '- VALORES PERMITIDOS: clasificacion = una o dos etiquetas de esta lista: Crecimiento, Estable, Recuperación, Baja conexión, Baja productividad, Desarrollo comercial, Seguimiento especial. nivel = ALTO, MEDIO, BAJO o POSITIVO. prioridad = ALTA, MEDIA o BAJA. probabilidad = ALTA, MEDIA, BAJA o NO APLICA. responsable = Modelo, Monitor o Gerencia. Usa una sola opción, nunca varias separadas por barras.\n' +
+  '- PRECISIÓN Y BREVEDAD: cada celda de tabla máximo 35 palabras; cada hallazgo debe traer su cifra de evidencia; no repitas la misma cifra en más de dos secciones; las fechas del plan deben ser concretas (día o rango) y posteriores a la fecha de hoy.\n\n' +
+  'Responde ÚNICAMENTE con un objeto JSON válido (sin texto antes ni después, sin bloques de código) con esta estructura exacta:\n' +
+  '{"titular":"frase corta con la conclusión principal",' +
+  '"resumen_ejecutivo":"2 a 3 párrafos separados por \\n",' +
+  '"diagnostico":{"clasificacion":[""],"explicacion":"por qué, con cifras","fortalezas":["..."],"debilidades":["..."]},' +
+  '"analisis_historico":"comparación del período con el historial quincena a quincena (tendencia, mejor y peor quincena, estacionalidad si se ve)",' +
+  '"asistencia":{"lectura":"qué pasó con la asistencia: qué días no asistió o asistió parcialmente y, para cada uno, si hay excusa registrada (motivo y estado) o NO hay excusa registrada","implicaciones":"cómo afecta al Reto Estrella y qué hacer"},' +
+  '"hallazgos":[{"titulo":"","evidencia":"dato concreto","impacto":"","nivel":""}],' +
+  '"reto_estrella":{"estado":"frase corta","lectura":"dónde está frente al RE y qué tan alcanzable es","brecha":"cuánto falta y cuánto por día","probabilidad":"","condiciones":"qué tiene que pasar para lograrlo"},' +
+  '"estrategia":[{"eje":"nombre del eje","descripcion":"","acciones":["..."]}],' +
+  '"plan_trabajo":[{"cuando":"día o rango de fechas concretas","accion":"","responsable":"","meta":"resultado medible","prioridad":""}],' +
+  '"metas_plataforma":[{"plataforma":"","objetivo":"","justificacion":""}],' +
+  '"modelos_prioritarios":[{"modelo":"","razon":"","accion":""}],' +
+  '"comparativo_estudios":[{"estudio":"","lectura":"","accion":""}],' +
+  '"riesgos":[{"riesgo":"","mitigacion":""}],' +
+  '"indicadores_seguimiento":[{"indicador":"","meta":"","frecuencia":""}],' +
+  '"mensaje_final":"2 a 3 frases de cierre"}\n' +
+  'Para una MODELO: omite "modelos_prioritarios" y "comparativo_estudios" (déjalos como []), y el plan de trabajo debe llevar la modelo al Reto Estrella de la quincena de referencia (si ya cerró, prepara la siguiente). ' +
+  'Para un ESTUDIO: omite "comparativo_estudios" ([]); "reto_estrella" resume cuántas modelos cumplen y cuáles están cerca; "modelos_prioritarios" lista hasta 8 modelos con nombre real tomado de los datos; el plan es a nivel de estudio. ' +
+  'Entre 3 y 6 hallazgos, 3 a 4 ejes de estrategia (máximo 3 acciones cada uno), 6 a 10 acciones en el plan, 2 a 4 metas por plataforma, 3 a 4 riesgos y 4 a 6 indicadores. Tu respuesta completa debe caber en unas 5.000 palabras como máximo.';
+
+async function _rdiaPost(model, maxTok, user) {
+  var key = '', jwt = '';
+  try { key = localStorage.getItem('_jdAIKey') || ''; } catch (e) {}
+  try { var s = await _supaDb.auth.getSession(); jwt = (s && s.data && s.data.session && s.data.session.access_token) || ''; } catch (e) {}
+  var body = JSON.stringify({ model: model, max_tokens: maxTok, system: _RDIA_SYSTEM, messages: [{ role: 'user', content: user }] });
+  var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null, tm = setTimeout(function () { try { ctl && ctl.abort(); } catch (e) {} }, 200000), resp = null;
+  try {
+    if (jwt) {
+      try { resp = await fetch('https://web-production-35724.up.railway.app/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + jwt }, body: body, signal: ctl ? ctl.signal : undefined }); }
+      catch (eb) { if (!key) throw eb; }
+    }
+    if (!resp && key) resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: body, signal: ctl ? ctl.signal : undefined });
+    if (!resp) throw new Error('Sin sesión activa para usar la IA.');
+  } finally { clearTimeout(tm); }
+  if (!resp.ok) { var ed = {}; try { ed = await resp.json(); } catch (e2) {} throw new Error((ed.error && ed.error.message) ? ed.error.message : ('HTTP ' + resp.status)); }
+  var data = await resp.json();
+  var txt = ((data && data.content) || []).filter(function (x) { return x && typeof x.text === 'string'; }).map(function (x) { return x.text; }).join('');
+  if (!txt) throw new Error('La IA no devolvió contenido.');
+  return { txt: txt, stop: (data && data.stop_reason) || '' };
+}
+/* Tamaño del contenido útil de un análisis (para elegir el más completo entre dos intentos). */
+function _rdiaTam(o) { return o ? ((o.plan_trabajo || []).length * 3 + (o.hallazgos || []).length * 2 + (o.estrategia || []).length + (o.riesgos || []).length + (o.indicadores_seguimiento || []).length + (o.mensaje_final ? 1 : 0)) : 0; }
+async function _rdiaIA(payload, esEstudio, esGlobal) {
+  var model = 'claude-sonnet-4-6';
+  try { model = localStorage.getItem('_jdAIModel') || model; } catch (e) {}
+  var clean = JSON.parse(JSON.stringify(payload, function (k, v) { return k.charAt(0) === '_' ? undefined : v; }));
+  var user = 'DATOS REALES DEL SISTEMA (JSON). Fecha de hoy: ' + _rdiaHoy() + '. Genera el análisis y el plan de trabajo ' + (esGlobal ? 'de TODO EL GRUPO (alcance global, varios estudios)' : (esEstudio ? 'del ESTUDIO' : 'de la MODELO')) + ' siguiendo tus reglas.\n\n' + JSON.stringify(clean);
+  var r1 = await _rdiaPost(model, 12000, user), p1 = _rdiaParse(r1.txt), mejor = null;
+  if (p1.ok) { mejor = _rdiaNormIA(p1.obj); mejor.parcial = !!(p1.reparado || r1.stop === 'max_tokens'); }
+  if (p1.ok && !p1.reparado && r1.stop !== 'max_tokens') return mejor;
+  /* Respuesta incompleta o inválida: segundo intento en formato compacto. */
+  var compacto = '\n\nFORMATO COMPACTO OBLIGATORIO (tu respuesta anterior fue demasiado extensa): máximo 4 hallazgos, 3 ejes de estrategia con 2 acciones cada uno, 6 acciones en el plan de trabajo, 3 modelos prioritarios, 3 metas por plataforma, 3 riesgos y 4 indicadores. Cada texto de máximo 30 palabras y el resumen ejecutivo de máximo 2 párrafos cortos. Responde solo el JSON.';
+  try {
+    var r2 = await _rdiaPost(model, 12000, user + compacto), p2 = _rdiaParse(r2.txt);
+    if (p2.ok) { var n2 = _rdiaNormIA(p2.obj); if (!p2.reparado && r2.stop !== 'max_tokens') return n2; n2.parcial = true; if (_rdiaTam(n2) >= _rdiaTam(mejor)) mejor = n2; }
+  } catch (e2) { if (!mejor) throw e2; }
+  if (mejor && mejor.resumen_ejecutivo && mejor.plan_trabajo && mejor.plan_trabajo.length) return mejor;
+  throw new Error('La IA devolvió una respuesta incompleta. Vuelve a intentarlo en un minuto.');
+}
+/* Convierte saltos de línea y tabulaciones sueltos dentro de textos JSON en secuencias válidas. */
+function _rdiaArreglaCadenas(t) {
+  var o = '', inS = false, esc = false, ch;
+  for (var i = 0; i < t.length; i++) {
+    ch = t.charAt(i);
+    if (inS) {
+      if (esc) { esc = false; o += ch; continue; }
+      if (ch === '\\') { esc = true; o += ch; continue; }
+      if (ch === '"') { inS = false; o += ch; continue; }
+      if (ch === '\n') { o += '\\n'; continue; }
+      if (ch === '\r') continue;
+      if (ch === '\t') { o += '\\t'; continue; }
+      o += ch;
+    } else { if (ch === '"') inS = true; o += ch; }
+  }
+  return o;
+}
+/* Si la respuesta quedó cortada, recorta el último elemento incompleto y cierra las estructuras abiertas. */
+function _rdiaReparaJson(s) {
+  var stack = [], inS = false, esc = false, cuts = [], ch, i;
+  for (i = 0; i < s.length; i++) {
+    ch = s.charAt(i);
+    if (inS) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inS = false; continue; }
+    if (ch === '"') inS = true;
+    else if (ch === '{') stack.push('}');
+    else if (ch === '[') stack.push(']');
+    else if (ch === '}' || ch === ']') { stack.pop(); cuts.push({ p: i + 1, c: stack.slice().reverse().join('') }); }
+    else if (ch === ',') cuts.push({ p: i, c: stack.slice().reverse().join('') });
+  }
+  for (var k = cuts.length - 1, n = 0; k >= 0 && n < 120; k--, n++) {
+    try { var o = JSON.parse(s.slice(0, cuts[k].p) + cuts[k].c); if (o && typeof o === 'object' && !Array.isArray(o)) return o; } catch (e) {}
+  }
+  return null;
+}
+function _rdiaParse(txt) {
+  var t = String(txt || '').trim().replace(/^```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  var a = t.indexOf('{'); if (a < 0) return { ok: false };
+  t = _rdiaArreglaCadenas(t.slice(a));
+  var b = t.lastIndexOf('}');
+  if (b > 0) { try { var o = JSON.parse(t.slice(0, b + 1)); if (o && typeof o === 'object' && !Array.isArray(o)) return { ok: true, obj: o, reparado: false }; } catch (e) {} }
+  var r = _rdiaReparaJson(t);
+  return r ? { ok: true, obj: r, reparado: true } : { ok: false };
+}
+/* ─ Limpieza y normalización de lo que devuelve la IA: nunca llegan al PDF corchetes, llaves, Markdown ni valores con otra forma. ─ */
+var _RDIA_PH = /nombre|insert|complet|definir|dato|fecha|monto|n\/a|xxx|\.\.\.|pendiente/i;
+function _rdiaLimpia(s) {
+  s = String(s == null ? '' : s).replace(/\r/g, '');
+  if (/^\s*[A-Za-zÁÉÍÓÚáéíóú]+(\s*\|\s*[A-Za-zÁÉÍÓÚáéíóú ]+)+\s*$/.test(s)) return '';
+  s = s.replace(/\[object Object\]/gi, '').replace(/\bundefined\b/gi, '');
+  s = s.replace(/```[a-z]*/gi, '').replace(/\*\*|__|`/g, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^\s*[-*•]\s+/gm, '');
+  s = s.replace(/\[[^\]\n]{0,80}\]/g, function (m) { var q = m.slice(1, -1).trim(); return (!q || _RDIA_PH.test(q)) ? '' : q; });
+  s = s.replace(/[\[\]{}]/g, '').replace(/\\n/g, '\n').replace(/\\"/g, '"');
+  s = s.replace(/\b\d{1,3}(?:,\d{3}){2,}(?:\.\d+)?\b/g, function (m) { var i = m.indexOf('.'), ent = (i < 0 ? m : m.slice(0, i)).replace(/,/g, '.'); return ent + (i < 0 ? '' : ',' + m.slice(i + 1)); });
+  s = s.replace(/\b(\d{1,2})\.(\d{1,2})(\s?%)/g, '$1,$2$3');
+  return s.replace(/[ \t]{2,}/g, ' ').replace(/ +([,.;:])/g, '$1').replace(/([^.])\.\.(?!\.)/g, '$1.').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function _rdiaS(v) {
+  if (v == null) return '';
+  if (typeof v === 'string') return _rdiaLimpia(v);
+  if (typeof v === 'number') return isFinite(v) ? String(v).replace('.', ',') : '';
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  if (Array.isArray(v)) return v.map(_rdiaS).filter(Boolean).join('; ');
+  if (typeof v === 'object') return Object.keys(v).map(function (k) { return _rdiaS(v[k]); }).filter(Boolean).join(' · ');
+  return '';
+}
+function _rdiaL(v) {
+  if (v == null) return [];
+  if (!Array.isArray(v)) v = (typeof v === 'string') ? v.split(/\n+/) : [v];
+  return v.map(_rdiaS).filter(Boolean);
+}
+function _rdiaNivel(v) { var m = _rdiaS(v).toUpperCase().match(/NO APLICA|ALTO|ALTA|MEDIO|MEDIA|BAJO|BAJA|POSITIVO/); return m ? m[0] : ''; }
+function _rdiaNormIA(o) {
+  o = o || {};
+  var r = {};
+  ['titular', 'resumen_ejecutivo', 'analisis_historico', 'mensaje_final'].forEach(function (k) { r[k] = _rdiaS(o[k]); });
+  var obj = function (x, campos, listas) {
+    var q = {}, z = (x && typeof x === 'object' && !Array.isArray(x)) ? x : {}, hay = false;
+    campos.forEach(function (c) { q[c] = _rdiaS(z[c]); if (q[c]) hay = true; });
+    (listas || []).forEach(function (c) { q[c] = _rdiaL(z[c]); if (q[c].length) hay = true; });
+    return hay ? q : null;
+  };
+  r.diagnostico = obj(o.diagnostico, ['explicacion'], ['clasificacion', 'fortalezas', 'debilidades']);
+  r.asistencia = obj(o.asistencia, ['lectura', 'implicaciones']);
+  r.reto_estrella = obj(o.reto_estrella, ['estado', 'lectura', 'brecha', 'condiciones']);
+  if (r.reto_estrella) r.reto_estrella.probabilidad = _rdiaNivel(o.reto_estrella && o.reto_estrella.probabilidad);
+  var lista = function (arr, primero, campos, listas, niv) {
+    return (Array.isArray(arr) ? arr : (arr ? [arr] : [])).map(function (it) {
+      if (typeof it === 'string') { var z = {}; z[primero] = it; it = z; }
+      if (!it || typeof it !== 'object') return null;
+      var q = {};
+      campos.forEach(function (c) { q[c] = _rdiaS(it[c]); });
+      (listas || []).forEach(function (c) { q[c] = _rdiaL(it[c]); });
+      (niv || []).forEach(function (c) { q[c] = _rdiaNivel(it[c]); });
+      return q[primero] ? q : null;
+    }).filter(Boolean);
+  };
+  r.hallazgos = lista(o.hallazgos, 'titulo', ['titulo', 'evidencia', 'impacto'], [], ['nivel']);
+  r.estrategia = lista(o.estrategia, 'eje', ['eje', 'descripcion'], ['acciones']);
+  r.plan_trabajo = lista(o.plan_trabajo, 'accion', ['cuando', 'accion', 'responsable', 'meta'], [], ['prioridad']);
+  r.metas_plataforma = lista(o.metas_plataforma, 'plataforma', ['plataforma', 'objetivo', 'justificacion']);
+  r.modelos_prioritarios = lista(o.modelos_prioritarios, 'modelo', ['modelo', 'razon', 'accion']);
+  r.comparativo_estudios = lista(o.comparativo_estudios, 'estudio', ['estudio', 'lectura', 'accion']);
+  r.riesgos = lista(o.riesgos, 'riesgo', ['riesgo', 'mitigacion']);
+  r.indicadores_seguimiento = lista(o.indicadores_seguimiento, 'indicador', ['indicador', 'meta', 'frecuencia']);
+  return r;
+}
+
+/* ═══ Construcción del documento PDF ═══ */
+function _rdiaNodo(cx, meta, hist, P, ia, iaErr, modo) {
+  var stats = (modo === 'stats');
+  var e = _rdiaEsc, N = _rdiaN, NAVY = '#0B2D5B', BLUE = '#0E6BA8', LINE = '#DCE6F0', ALT = '#F5F8FC', GREEN = '#1E7145', RED = '#C00000', ORANGE = '#C55A11';
+  var d = document.createElement('div'); d.id = 'rdia-pdf-nodo';
+  d.style.cssText = 'width:186mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.45;padding:0';
+  var logo = (typeof _jdLogoUri !== 'undefined' && _jdLogoUri) ? '<img src="' + _jdLogoUri + '" style="height:34px;display:block">' : '<b style="color:' + NAVY + ';font-size:16px">Grupo Empresarial J&amp;D</b>';
+  var hastaP = cx.days[cx.days.length - 1].fecha, desdeP = cx.days[0].fecha, qAct = _rdiaQRef(desdeP, hastaP);
+  var inf = meta.infos[0] || {}, nSec = 0;
+  var sec = function (t) { nSec++; return '<div class="rdia-av" style="margin:16px 0 7px;padding:6px 10px;background:' + NAVY + ';color:#fff;font-size:12px;font-weight:700;border-radius:4px;page-break-after:avoid">' + nSec + '. ' + e(t) + '</div>'; };
+  var sub = function (t) { return '<div class="rdia-av" style="margin:10px 0 4px;font-size:11px;font-weight:700;color:' + BLUE + ';page-break-after:avoid">' + e(t) + '</div>'; };
+  var para = function (t) { return t ? '<div style="text-align:justify;margin:0 0 6px;color:#000">' + _rdiaTxt(t) + '</div>' : ''; };
+  var bullets = function (arr) { if (!arr || !arr.length) return ''; return '<ul style="margin:2px 0 6px 0;padding-left:18px;color:#000">' + arr.map(function (x) { return '<li style="text-align:justify;margin-bottom:2px">' + _rdiaTxt(x) + '</li>'; }).join('') + '</ul>'; };
+  var th = function (t, al) { return '<th style="background:' + NAVY + ';color:#fff;font-weight:700;border:1px solid ' + NAVY + ';padding:5px 6px;text-align:' + (al || 'left') + ';font-size:9.5px">' + t + '</th>'; };
+  var tdS = function (bg, al, extra) { return 'background:' + bg + ';border:1px solid ' + LINE + ';padding:4px 6px;text-align:' + (al || 'left') + ';color:#000;font-size:10px;vertical-align:top;' + (extra || ''); };
+  var tabla = function (heads, rows, als) {
+    var h = '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><thead><tr>' + heads.map(function (x, i) { return th(x, als && als[i]); }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r, ri) { var bg = ri % 2 ? ALT : '#FFFFFF'; h += '<tr style="page-break-inside:avoid">' + r.map(function (c, i) { return '<td style="' + tdS(bg, als && als[i]) + '">' + ((c === '' || c == null) ? '—' : c) + '</td>'; }).join('') + '</tr>'; });
+    return h + '</tbody></table>';
+  };
+  var nivelCol = function (n) { n = String(n || '').toUpperCase(); return n === 'ALTO' || n === 'ALTA' ? RED : (n === 'MEDIO' || n === 'MEDIA' ? ORANGE : (n === 'POSITIVO' ? GREEN : '#000')); };
+  var chip = function (t, col) { return t ? '<b style="color:' + col + '">' + e(t) + '</b>' : '—'; };
+  var kpi = function (l, v, hero) { return '<td style="width:20%;padding:0 3px 0 0"><div style="border-radius:7px;padding:7px 9px;' + (hero ? 'background:' + GREEN + ';color:#fff' : 'background:' + ALT + ';border:1px solid ' + LINE + ';color:#000') + '"><div style="font-size:8px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;' + (hero ? 'color:#fff' : 'color:#000') + '">' + e(l) + '</div><div style="font-size:14px;font-weight:700;margin-top:1px">' + v + '</div></div></td>'; };
+
+  var asisHtml = function () {
+    var A = meta.asis, o = sec('Asistencia y horarios');
+    if (!A || A.error) return o + para('No fue posible consultar el sistema de horarios en este momento' + (A && A.error ? ' (' + A.error + ')' : '') + '. Este apartado no pudo verificarse.');
+    var R = A.periodo;
+    if (!R.turnos) return o + para('No hay turnos programados en el sistema de horarios para este período.' + (cx.esEstudio ? '' : ' Si la modelo facturó en esos días, lo hizo fuera de un horario asignado.'));
+    o += '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr>' + kpi('Turnos programados', String(R.turnos)) + kpi('Asistió', String(R.asistio)) + kpi('Parcial', String(R.parcial)) + kpi('No asistió', String(R.no_asistio)) + kpi('Justificadas', String(R.justificada)) + '</tr></table>';
+    o += para('Sin excusa registrada: ' + R.sin_excusa_registrada + ' · Con excusa registrada: ' + R.con_excusa + (R.excusas_pendientes ? ' (' + R.excusas_pendientes + ' pendiente(s) de resolver)' : '') + ' · Horas programadas: ' + _rdiaHd(R.horas_programadas) + ' h · Horas conectadas: ' + _rdiaHd(R.horas_conectadas) + ' h' + (R.cumplimiento_horas_pct != null ? ' (' + _rdiaPct(R.cumplimiento_horas_pct) + ')' : '') + (R.sin_dato ? ' · Días sin cerrar: ' + R.sin_dato : '') + '.');
+    var stCol = { asistio: GREEN, parcial: ORANGE, no_asistio: RED, justificada: '#2E5FA3', sin_dato: '#000' }, stLbl = { asistio: 'Asistió', parcial: 'Parcial', no_asistio: 'No asistió', justificada: 'Justificada', sin_dato: 'Sin dato' };
+    if (cx.esEstudio) {
+      if (A.porModelo.length) o += tabla(['Modelo', 'Turnos', 'Asistió', 'Parcial', 'No asistió', 'Justificada', 'Sin excusa registrada'], A.porModelo.map(function (r) { return ['<b>' + e(r.modelo) + '</b>', String(r.turnos), String(r.asistio), String(r.parcial), r.no_asistio ? '<b style="color:' + RED + '">' + r.no_asistio + '</b>' : '0', String(r.justificada), r.sin_excusa_registrada ? '<b style="color:' + RED + '">' + r.sin_excusa_registrada + '</b>' : '0']; }), ['left', 'right', 'right', 'right', 'right', 'right', 'right']);
+      else o += para('No se registraron inasistencias ni asistencias parciales en el período.');
+    } else {
+      o += tabla(['Fecha', 'Programado', 'Conectó', 'Créditos', 'Estado', 'Excusa / motivo'], A.enPeriodo.map(function (r) {
+        var ex = r.exc ? ('<b>Excusa ' + e(r.exc.estado) + ':</b> ' + e(r.exc.motivo_txt) + (r.exc.detalle ? ' — ' + e(r.exc.detalle) : '') + (r.exc.nota ? ' · Resolución: ' + e(r.exc.nota) : '')) : ((r.estado === 'no_asistio' || r.estado === 'parcial') ? '<b style="color:' + RED + '">Sin excusa registrada</b>' : '—');
+        return [_rdiaFecha(r.fecha), _rdiaHd(r.prog) + ' h', r.horas > 0 ? _rdiaHd(r.horas) + ' h' : '—', r.cred ? N(r.cred) : '—', '<b style="color:' + stCol[r.estado] + '">' + stLbl[r.estado] + '</b>', ex];
+      }), ['left', 'right', 'right', 'right', 'left', 'left']);
+      if (A.facturo_sin_turno) o += para('Días con facturación sin turno programado en el horario: ' + A.facturo_sin_turno + '.');
+      if (A.ultimos && A.ultimos.turnos > R.turnos) o += para('Últimos 90 días: ' + A.ultimos.turnos + ' turnos · asistencia ' + _rdiaPct(A.ultimos.pct_asistencia) + ' · ' + A.ultimos.no_asistio + ' inasistencia(s) (' + A.ultimos.sin_excusa_registrada + ' sin excusa registrada) · ' + A.ultimos.justificada + ' justificada(s).');
+    }
+    if (ia && ia.asistencia) { o += sub('Lectura del análisis'); o += para(ia.asistencia.lectura); if (ia.asistencia.implicaciones) o += para(ia.asistencia.implicaciones); }
+    return o;
+  };
+  var fuentesHtml = function () {
+    var A = meta.asis, v = meta.verif, rows = [];
+    var ok = function (b) { return b ? '<b style="color:' + GREEN + '">Disponible</b>' : '<b style="color:' + ORANGE + '">No disponible</b>'; };
+    rows.push(['Facturación y horas del período', cx.days.length + ' días con facturación (' + _rdiaFecha(desdeP) + ' al ' + _rdiaFecha(hastaP) + ')', ok(true)]);
+    rows.push(['Historial de quincenas', hist ? hist.quincenas.length + ' quincenas con facturación (' + _rdiaFecha(hist.desde) + ' al ' + _rdiaFecha(hist.hasta) + ')' : 'No se pudo cargar', ok(!!hist)]);
+    rows.push(['Reto Estrella vigente', cx.esEstudio ? 'Reto de cada modelo según su ficha' : (inf.re ? N(inf.re) + ' cr. por quincena (ficha de la modelo)' : 'Sin Reto Estrella asignado'), ok(cx.esEstudio || inf.re > 0)]);
+    rows.push(['Historial oficial del Reto Estrella', meta.reHist.length + ' registros', ok(meta.reHist.length > 0)]);
+    rows.push(['Horarios, asistencia y excusas', A && !A.error ? A.periodo.turnos + ' turnos programados en el período; ' + A.periodo.con_excusa + ' con excusa registrada' : 'No se pudo consultar' + (A && A.error ? ': ' + A.error : ''), ok(A && !A.error)]);
+    if (!cx.esEstudio) {
+      rows.push(['Capacitaciones', meta.capacOk ? meta.capac.length + ' reservas registradas (por nombre de la modelo)' : 'No se pudo consultar', ok(meta.capacOk)]);
+      rows.push(['Pagos (colillas)', meta.pagosOk ? meta.pagos.length + ' colillas recientes' : 'Restringido a gerencia y administración, o no disponible', meta.pagosOk ? ok(true) : '<b style="color:#000">Restringido</b>']);
+    } else if (meta.grupoCob) {
+      rows.push(['Multas, capacitaciones y pagos del grupo', 'Multas: ' + (meta.grupoCob.multas ? 'consultadas' : 'no disponibles') + ' · Capacitaciones: ' + (meta.grupoCob.capac ? 'consultadas' : 'no disponibles') + ' · Colillas: ' + (meta.grupoCob.pagos ? 'consultadas' : 'restringidas a gerencia y administración'), ok(meta.grupoCob.multas && meta.grupoCob.capac)]);
+    }
+    if (!cx.esEstudio) {
+      rows.push(['Horario base semanal', meta.horarioBase.length ? meta.horarioBase.length + ' turnos · ' + _rdiaHd(meta.horarioBaseHoras) + ' h por semana' : 'Sin horario base registrado', ok(meta.horarioBase.length > 0)]);
+      rows.push(['Gestiones del monitor', meta.gestion.length + ' registros recientes', ok(meta.gestion.length > 0)]);
+      rows.push(['Multas registradas', meta.multas.length + ' registros recientes', ok(true)]);
+    }
+    if (_rdiaRolAdmin()) rows.push(['Verificación automática de cifras', v ? v.revisadas + ' cifras de la narrativa revisadas; ' + (v.noCoinciden.length ? v.noCoinciden.length + ' no coinciden con los datos y deben verificarse (' + e(v.noCoinciden.join(', ')) + ')' : 'todas coinciden con los datos del sistema') : 'No aplica (sin análisis de IA)', v ? (v.noCoinciden.length ? '<b style="color:' + ORANGE + '">Revisar</b>' : '<b style="color:' + GREEN + '">Correcta</b>') : '—']);
+    return sec('Fuentes y cobertura de los datos') + tabla(['Fuente', 'Cobertura', 'Estado'], rows, ['left', 'left', 'left']);
+  };
+
+  /* Encabezado */
+  var h = '<style>#rdia-pdf-nodo,#rdia-pdf-nodo *{font-family:Arial,Helvetica,sans-serif !important;box-sizing:border-box}#rdia-pdf-nodo table{width:100% !important;max-width:100%;border-collapse:collapse;table-layout:auto}#rdia-pdf-nodo th{background:#0B2D5B !important;color:#fff !important;text-transform:none !important;letter-spacing:0 !important;white-space:normal !important;font-weight:700 !important;border-color:#0B2D5B !important}#rdia-pdf-nodo td{white-space:normal}</style>' + '<table style="width:100%;border-collapse:collapse;border-bottom:2px solid ' + BLUE + ';margin-bottom:10px"><tr><td style="padding:0 0 8px 0;vertical-align:middle">' + logo + '</td>'
+    + '<td style="padding:0 0 8px 0;text-align:right;vertical-align:middle;font-size:9.5px;color:#000">Fornax Studios · Grupo Empresarial J&amp;D<br><b>' + (stats ? 'Informe de estadísticas' : 'Informe de estadísticas y plan de trabajo') + '</b></td></tr></table>';
+  h += '<div style="font-size:20px;font-weight:700;color:' + NAVY + ';line-height:1.2">' + e(cx.nombreLimpio) + '</div>'
+    + '<div style="font-size:11px;font-weight:700;color:' + BLUE + ';margin:2px 0 8px">' + (cx.esGlobal ? 'Grupo empresarial' : (cx.esEstudio ? 'Estudio' : 'Modelo')) + ' · Detalle por día del ' + _rdiaFecha(desdeP) + ' al ' + _rdiaFecha(hastaP) + '</div>';
+  var ficha = [['Período analizado', _rdiaFecha(desdeP) + ' al ' + _rdiaFecha(hastaP)], ['Fecha de elaboración', _rdiaFecha(_rdiaHoy())]];
+  if (!cx.esEstudio) { ficha.push(['Monitor responsable', inf.monitor || 'Sin dato']); ficha.push(['Estado', inf.estado || 'Sin dato']); ficha.push(['Reto Estrella (por quincena)', inf.re ? N(inf.re) + ' cr.' : 'No asignado']); ficha.push(['Quincena de referencia', qAct.lbl]); }
+  else if (cx.esGlobal) { ficha.push(['Alcance', (cx.scope && cx.scope.etiqueta) || cx.nombreLimpio]); ficha.push(['Estudios incluidos', String((cx.porEstudio || []).length || 1)]); ficha.push(['Modelos con facturación', String((P.estudio && P.estudio.modelos_con_facturacion) || cx.noms.length)]); ficha.push(['Quincena de referencia', qAct.lbl]); }
+  else { ficha.push(['Modelos con facturación', String((P.estudio && P.estudio.modelos_con_facturacion) || cx.noms.length)]); ficha.push(['Quincena de referencia', qAct.lbl]); }
+  if (!cx.esEstudio && !stats) {
+    if (inf.ingreso) ficha.push(['Fecha de ingreso', _rdiaFecha(inf.ingreso) + (inf.antig ? ' (' + inf.antig + ')' : '')]);
+    if (inf.plataformas && inf.plataformas.length) ficha.push(['Plataformas asignadas', inf.plataformas.join(', ')]);
+    if (inf.nivel) ficha.push(['Nivel', inf.nivel]);
+    if (meta.horarioBase.length) ficha.push(['Horario base semanal', _rdiaHd(meta.horarioBaseHoras) + ' h en ' + meta.horarioBase.length + ' turnos']);
+  }
+  ficha.push(['Elaborado por', stats ? 'Sistema J&D · Estadísticas del período' : 'AION (IA) con datos del sistema · Requiere revisión humana']);
+  h += '<table style="width:100%;border-collapse:collapse;margin-bottom:10px">';
+  for (var i = 0; i < ficha.length; i += 2) {
+    h += '<tr>';
+    [ficha[i], ficha[i + 1]].forEach(function (f) { h += f ? '<td style="background:#D9E1F2;border:1px solid ' + LINE + ';padding:4px 7px;font-weight:700;color:' + NAVY + ';width:18%;font-size:9.5px">' + e(f[0]) + '</td><td style="border:1px solid ' + LINE + ';padding:4px 7px;color:#000;width:32%;font-size:10px">' + e(f[1]) + '</td>' : '<td style="border:1px solid ' + LINE + '" colspan="2"></td>'; });
+    h += '</tr>';
+  }
+  h += '</table>';
+
+  /* 1. Resumen ejecutivo */
+  var prom = cx.days.length ? cx.totCr / cx.days.length : 0;
+  h += sec('Resumen ejecutivo');
+  h += '<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr>' + kpi('Total créditos', N(cx.totCr) + ' cr.', cx.totCr >= 0) + kpi('Días con facturación', String(cx.days.length)) + kpi('Horas conectada', _rdEstFmtH(cx.totH)) + kpi('Promedio por día', N(prom) + ' cr.') + kpi('Créditos por hora', cx.totH > 0 ? N(cx.totCr / cx.totH) + ' cr.' : '—') + '</tr></table>';
+  if (ia && ia.titular) h += '<div style="font-size:11.5px;font-weight:700;color:' + NAVY + ';margin:4px 0 6px">' + e(ia.titular) + '</div>';
+  if (ia && ia.resumen_ejecutivo) h += para(ia.resumen_ejecutivo);
+  if (ia && ia.parcial) h += '<div style="border:1px solid ' + ORANGE + ';padding:5px 9px;color:#000;margin-bottom:6px;text-align:justify"><b style="color:' + ORANGE + '">Análisis abreviado:</b> la IA entregó una respuesta parcial y algunas secciones pueden faltar. Vuelva a generar el informe para obtener el análisis completo.</div>';
+  if (meta.verif && meta.verif.noCoinciden.length && _rdiaRolAdmin()) h += '<div style="border:1px solid ' + ORANGE + ';padding:5px 8px;margin-bottom:6px;color:#000;font-size:9.5px"><b style="color:' + ORANGE + '">Verificación automática:</b> ' + meta.verif.noCoinciden.length + ' cifra(s) del análisis no coinciden con los datos del sistema y deben confirmarse: ' + e(meta.verif.noCoinciden.join(', ')) + '. En el texto del análisis aparecen resaltadas en naranja. Suelen ser metas propuestas o diferencias calculadas por la IA; confirme cada una antes de usarla.</div>';
+  if (!ia && !stats) h += '<div style="border:1px solid ' + ORANGE + ';padding:6px 9px;color:#000;margin-bottom:6px"><b style="color:' + ORANGE + '">El análisis de IA no estuvo disponible.</b> ' + e(iaErr || 'No se pudo conectar con la IA.') + ' Este documento incluye las estadísticas del período; vuelve a generarlo para obtener el plan de trabajo.</div>';
+
+  /* 2. Detalle por día */
+  h += sec('Detalle por día');
+  var heads = ['Fecha'], als = ['left'];
+  cx.plats.forEach(function (p) { heads.push(e(p.label) + '<div style="font-size:8px;font-weight:400">créditos · horas</div>'); als.push('right'); });
+  heads.push('Total del día<div style="font-size:8px;font-weight:400">créditos · horas</div>'); als.push('right');
+  var rows = cx.days.map(function (dy) {
+    var p = dy.fecha.split('-'), dw = _RDIA_DOW[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()];
+    var r = ['<b>' + dw + '</b> ' + _rdiaFecha(dy.fecha)];
+    cx.plats.forEach(function (pl) { var v = dy.p[pl.key] || 0, hh = dy.hp[pl.key] || 0; r.push((v ? '<b style="color:' + (v < 0 ? RED : '#000') + '">' + N(v) + '</b>' : '—') + ' · ' + (hh > 0 ? _rdEstFmtH(hh) : '—')); });
+    r.push('<b style="color:' + (dy.cr < 0 ? RED : GREEN) + '">' + N(dy.cr) + '</b> · ' + (dy.h > 0 ? _rdEstFmtH(dy.h) : '—'));
+    return r;
+  });
+  var tot = ['<b>TOTAL</b>']; cx.plats.forEach(function (pl) { tot.push('<b>' + ((cx.platCr[pl.key] || 0) ? N(cx.platCr[pl.key]) : '—') + '</b> · ' + _rdEstFmtH(cx.platH[pl.key] || 0)); }); tot.push('<b>' + N(cx.totCr) + '</b> · ' + _rdEstFmtH(cx.totH));
+  rows.push(tot.map(function (x) { return '<span style="color:#000;font-weight:700">' + x + '</span>'; }));
+  var tb = tabla(heads, rows, als);
+  tb = tb.replace(/(<tr style="page-break-inside:avoid">(?:(?!<\/tr>).)*TOTAL(?:(?!<\/tr>).)*<\/tr>)/, function (m) { return m.replace(/background:#(?:FFFFFF|F5F8FC)/g, 'background:#D9E1F2'); });
+  h += tb + '<div style="font-size:8.5px;color:#000;margin-bottom:6px">Las horas de cada plataforma son las registradas ese día; las horas del día toman la plataforma con más tiempo conectado.</div>';
+  if (!stats) h += asisHtml();
+
+  /* 3. Distribución por plataforma */
+  h += sec('Distribución por plataforma');
+  var prow = cx.plats.map(function (pl) {
+    var c = cx.platCr[pl.key] || 0, hh = cx.platH[pl.key] || 0, pc = cx.totCr ? c / cx.totCr * 100 : 0;
+    return ['<b>' + e(pl.label) + '</b>', N(c), _rdiaPct(pc), _rdEstFmtH(hh), hh > 0 ? N(c / hh) : '—', '<div style="background:#E6EDF6;border-radius:3px;height:7px;width:100%"><div style="width:' + Math.max(0, Math.min(100, Math.round(pc))) + '%;height:7px;border-radius:3px;background:' + pl.color + '"></div></div>'];
+  });
+  h += tabla(['Plataforma', 'Créditos', '% del total', 'Horas', 'Cr. por hora', 'Participación'], prow, ['left', 'right', 'right', 'right', 'right', 'left']);
+
+  /* Distribución por estudio (alcance global) */
+  if (cx.esGlobal && cx.porEstudio && cx.porEstudio.length > 1) {
+    h += sec('Distribución por estudio');
+    var totE = cx.porEstudio.reduce(function (a, g) { return a + g.creditos; }, 0), mxE = 0; cx.porEstudio.forEach(function (g) { if (g.creditos > mxE) mxE = g.creditos; });
+    h += tabla(['Estudio', 'Modelos', 'Créditos', '% del total', 'Horas', 'Cr. por hora', 'Participación'], cx.porEstudio.slice().sort(function (a, b) { return b.creditos - a.creditos; }).map(function (g) {
+      return ['<b>' + e(g.nombre) + '</b>', String(g.modelos_con_facturacion), N(g.creditos), totE ? _rdiaPct(g.creditos / totE * 100) : '—', _rdEstFmtH(g.horas), g.horas > 0 ? N(g.creditos / g.horas) : '—', '<div style="background:#E6EDF6;border-radius:3px;height:7px;width:100%"><div style="width:' + (mxE ? Math.max(2, Math.round(g.creditos / mxE * 100)) : 0) + '%;height:7px;border-radius:3px;background:' + BLUE + '"></div></div>'];
+    }), ['left', 'right', 'right', 'right', 'right', 'right', 'left']);
+    h += '<div style="font-size:8.5px;color:#000;margin-bottom:6px">Las horas corresponden a los días con facturación de cada modelo.</div>';
+  }
+  /* Perfil complementario de la modelo: capacitaciones y pagos */
+  if (!stats && !cx.esEstudio && (meta.capacOk || meta.pagosOk)) {
+    h += sec('Perfil complementario');
+    if (meta.capacOk) {
+      h += sub('Capacitaciones');
+      h += meta.capac.length ? tabla(['Capacitación', 'Fecha', 'Modalidad', 'Estado'], meta.capac.map(function (c) { var col = c.estado === 'asistio' ? GREEN : (c.estado === 'no_asistio' ? RED : (c.estado === 'cancelada' ? ORANGE : '#000')), lb = { asistio: 'Asistió', no_asistio: 'No asistió', confirmada: 'Reservada', cancelada: 'Cancelada' }[c.estado] || c.estado; return [e(c.capacitacion), c.fecha ? _rdiaFecha(c.fecha) : '—', e(c.modalidad || '—'), '<b style="color:' + col + '">' + e(lb) + '</b>']; }), ['left', 'left', 'left', 'left'])
+        : para('No hay reservas de capacitaciones registradas para la modelo en el sistema.');
+    }
+    if (meta.pagosOk) {
+      h += sub('Pagos recientes (colillas)');
+      h += meta.pagos.length ? tabla(['Período', 'Fecha', 'Estado', 'Neto pagado (COP)'], meta.pagos.map(function (c) { return [e(c.periodo || '—'), c.fecha ? _rdiaFecha(c.fecha) : '—', '<b style="color:' + (c.estado === 'pagada' ? GREEN : ORANGE) + '">' + e(c.estado) + '</b>', c.neto_cop ? 'COP ' + N(c.neto_cop) : '—']; }), ['left', 'left', 'left', 'right'])
+        : para('No hay colillas registradas para la modelo.');
+    }
+  }
+  /* Perfil agregado de las modelos (estudio o grupo) */
+  if (!stats && cx.esEstudio && P._filasEstudio && P._filasEstudio.length) {
+    var pmap = {}; (meta.perfilGrupo || []).forEach(function (r) { pmap[r.modelo] = r; });
+    var amap = {}; if (meta.asis && !meta.asis.error) meta.asis.porModelo.forEach(function (r) { amap[r.modelo] = r; });
+    var verPagos = meta.grupoCob && meta.grupoCob.pagos;
+    h += sec('Perfil de las modelos del ' + (cx.esGlobal ? 'grupo' : 'estudio'));
+    h += para('Resumen de los últimos 90 días tomado del sistema: Reto Estrella de la quincena de referencia, asistencia del período, multas, capacitaciones' + (verPagos ? ' y colillas pagadas' : '') + '. Se muestran las 40 modelos con mayor facturación del período.');
+    var hd = ['Modelo', 'Créditos período', '% Reto', 'No asistió', 'Sin excusa', 'Multas', 'Capac. (asistió / no)']; var al = ['left', 'right', 'right', 'right', 'right', 'right', 'right']; if (verPagos) { hd.push('Colillas pagadas'); al.push('right'); }
+    h += tabla(hd, P._filasEstudio.slice(0, 40).map(function (f) {
+      var pr = pmap[f.modelo] || {}, ar = amap[f.modelo] || {}, pc = f.pct_re_quincena_ref, col = pc == null ? '#000' : (pc >= 100 ? GREEN : (pc >= 70 ? ORANGE : RED));
+      var r = ['<b>' + e(f.modelo) + '</b>', N(f.creditos_periodo), pc == null ? '—' : '<b style="color:' + col + '">' + _rdiaPct(pc) + '</b>', ar.no_asistio ? '<b style="color:' + RED + '">' + ar.no_asistio + '</b>' : '0', ar.sin_excusa_registrada ? '<b style="color:' + RED + '">' + ar.sin_excusa_registrada + '</b>' : '0', String(pr.multas_90d || 0), (pr.capacitaciones_asistio || 0) + ' / ' + (pr.capacitaciones_no_asistio || 0)];
+      if (verPagos) r.push(String(pr.colillas_pagadas_90d || 0));
+      return r;
+    }), al);
+  }
+  /* Comparativo por estudio (análisis de IA del alcance global) */
+  var cmpE = (ia && ia.comparativo_estudios && ia.comparativo_estudios.length) ? ia.comparativo_estudios : null;
+
+  /* 4. Reto Estrella */
+  var reIn = null;
+  if (!cx.esEstudio) reIn = (P.reto_estrella_quincena_de_referencia && typeof P.reto_estrella_quincena_de_referencia === 'object') ? P.reto_estrella_quincena_de_referencia : null;
+  var reVisible = !(stats && cx.esEstudio);
+  if (reVisible) h += sec('Reto Estrella');
+  if (!reVisible) { /* estudio en modo solo estadísticas: sin sección */ } else if (!cx.esEstudio) {
+    if (reIn) {
+      var stCol = reIn.cumplio ? GREEN : (reIn.cerrada ? RED : ORANGE), stTxt = reIn.cumplio ? 'Cumplió el Reto Estrella' : (reIn.cerrada ? 'No cumplió el Reto Estrella' : 'En curso');
+      h += '<div style="border:1px solid ' + LINE + ';border-radius:6px;padding:8px 10px;margin-bottom:8px"><div style="display:block;font-size:11px;font-weight:700;color:#000">' + e(qAct.lbl) + ' · <span style="color:' + stCol + '">' + stTxt + '</span></div>'
+        + '<div style="margin:6px 0 3px;font-size:10px;color:#000">' + N(reIn.creditos) + ' cr. de ' + N(reIn.meta) + ' cr. (' + _rdiaPct(reIn.pct) + ')</div>'
+        + '<div style="background:#E6EDF6;border-radius:4px;height:10px"><div style="width:' + Math.max(0, Math.min(100, Math.round(reIn.pct))) + '%;height:10px;border-radius:4px;background:' + stCol + '"></div></div>'
+        + '<div style="margin-top:6px;font-size:10px;color:#000">' + (reIn.cumplio ? 'Excedente: <b>' + N(reIn.creditos - reIn.meta) + ' cr.</b>' : 'Faltan: <b style="color:' + stCol + '">' + N(reIn.faltan) + ' cr.</b>') + (!reIn.cerrada && !reIn.cumplio ? ' · Días restantes: <b>' + reIn.dias_restantes + '</b> · Requerido por día: <b>' + N(reIn.requerido_por_dia) + ' cr.</b>' : '') + '</div>'
+        + (!hist && desdeP > qAct.desde ? '<div style="margin-top:5px;font-size:9px;color:#000">Avance calculado solo con los días del período consultado (desde el ' + _rdiaFecha(desdeP) + '); la quincena comienza el ' + _rdiaFecha(qAct.desde) + '.</div>' : '') + '</div>';
+      /* Todas las quincenas que toca el período: el Reto Estrella se mide por quincena, no por el total del período */
+      var qsP = [], qq = _rdiaQuin(desdeP), gd = 0;
+      while (gd++ < 40) { qsP.push(qq); if (qq.hasta >= hastaP) break; qq = _rdiaQuin(_rdiaAddDays(qq.hasta, 1)); }
+      if (qsP.length > 1) {
+        var hoyQ = _rdiaHoy();
+        h += sub('Reto Estrella por quincena dentro del período');
+        h += para('El período consultado suma ' + N(cx.totCr) + ' cr. y abarca ' + qsP.length + ' quincenas. El Reto Estrella se mide por quincena, por eso el avance de cada una se muestra por separado.');
+        h += tabla(['Quincena', 'Días del período', 'Créditos de la quincena', 'Reto Estrella', '% del reto', 'Estado'], qsP.map(function (q) {
+          var cr = 0, dd = 0; cx.days.forEach(function (d) { if (d.fecha >= q.desde && d.fecha <= q.hasta) { cr += d.cr; dd++; } });
+          if (hist) hist.quincenas.forEach(function (x) { if (x.id === q.id) cr = x.cr; });
+          var pc = cr / reIn.meta * 100, cerr = hoyQ > q.hasta, ok = cr >= reIn.meta, parcial = !hist && !(desdeP <= q.desde && hastaP >= q.hasta);
+          var col = ok ? GREEN : ((cerr && !parcial) ? RED : ORANGE), txt = ok ? 'Cumplió' : (parcial ? 'Parcial: el período no cubre toda la quincena' : (cerr ? 'No cumplió' : 'En curso'));
+          return [e(q.lbl), String(dd), '<b>' + N(cr) + '</b>', N(reIn.meta), '<b style="color:' + col + '">' + _rdiaPct(pc) + '</b>', '<b style="color:' + col + '">' + txt + '</b>'];
+        }), ['left', 'right', 'right', 'right', 'right', 'left']);
+      }
+    } else h += para('La modelo no tiene un Reto Estrella asignado en su ficha. Se recomienda que la gerencia lo defina para poder hacer seguimiento.');
+  } else {
+    var fs = P._filasEstudio || [];
+    if (fs.length) {
+      var rr = fs.filter(function (f) { return f.reto_estrella > 0; });
+      h += para('Modelos con Reto Estrella asignado: ' + rr.length + '. Cumplen en la quincena de referencia (' + qAct.lbl + '): ' + rr.filter(function (f) { return f.pct_re_quincena_ref >= 100; }).length + '.');
+      h += tabla(['Modelo', 'Monitor', 'Reto Estrella', 'Créditos quincena', '% del reto'], rr.sort(function (a, b) { return (b.pct_re_quincena_ref || 0) - (a.pct_re_quincena_ref || 0); }).slice(0, 40).map(function (f) {
+        var c = f.pct_re_quincena_ref >= 100 ? GREEN : (f.pct_re_quincena_ref >= 70 ? ORANGE : RED);
+        return ['<b>' + e(f.modelo) + '</b>', e(f.monitor || '—'), N(f.reto_estrella), N(f.creditos_quincena_ref), '<b style="color:' + c + '">' + _rdiaPct(f.pct_re_quincena_ref) + '</b>'];
+      }), ['left', 'left', 'right', 'right', 'right']);
+    } else h += para('No se pudo calcular el avance del Reto Estrella del estudio con la información disponible.');
+  }
+  if (meta.reHist.length && !cx.esEstudio) {
+    h += sub('Historial oficial del Reto Estrella');
+    h += tabla(['Período', 'Meta', 'Logrado', 'Resultado'], meta.reHist.slice(0, 12).map(function (r) { return [e(r.periodo), N(r.meta_creditos), N(r.creditos_logrados), r.cumplio ? '<b style="color:' + GREEN + '">Cumplió</b>' : '<b style="color:' + RED + '">No cumplió</b>']; }), ['left', 'right', 'right', 'left']);
+  }
+  if (ia && ia.reto_estrella && (ia.reto_estrella.lectura || ia.reto_estrella.brecha)) {
+    var ri = ia.reto_estrella;
+    h += sub('Lectura del análisis' + (ri.probabilidad && ri.probabilidad !== 'NO APLICA' ? ' · Probabilidad de lograrlo: ' + ri.probabilidad : ''));
+    h += para(ri.estado) + para(ri.lectura) + para(ri.brecha) + (ri.condiciones ? para('Condiciones: ' + ri.condiciones) : '');
+  }
+
+  /* 5. Histórico */
+  if (!stats) h += sec('Comparación con el histórico');
+  if (stats) { /* solo estadísticas: sin historial */ } else if (hist && hist.quincenas.length) {
+    var qs = hist.quincenas.slice(-14), mx = 0; qs.forEach(function (q) { if (q.cr > mx) mx = q.cr; });
+    var reMeta = cx.esEstudio ? 0 : (inf.re || 0);
+    h += tabla(['Quincena', 'Créditos', 'Horas', 'Días', 'Cr. por hora', reMeta ? 'vs. Reto Estrella' : '', 'Volumen'].filter(function (x, i) { return reMeta || i !== 5; }), qs.map(function (q) {
+      var r = [e(q.lbl), '<b>' + N(q.cr) + '</b>', _rdEstFmtH(q.h), String(q.dias), q.h > 0 ? N(q.cr / q.h) : '—'];
+      if (reMeta) { var pc = q.cr / reMeta * 100; r.push('<b style="color:' + (pc >= 100 ? GREEN : (pc >= 70 ? ORANGE : RED)) + '">' + _rdiaPct(pc) + '</b>'); }
+      r.push('<div style="background:#E6EDF6;border-radius:3px;height:7px;width:100%"><div style="width:' + (mx ? Math.max(2, Math.round(q.cr / mx * 100)) : 0) + '%;height:7px;border-radius:3px;background:' + BLUE + '"></div></div>');
+      return r;
+    }), reMeta ? ['left', 'right', 'right', 'right', 'right', 'right', 'left'] : ['left', 'right', 'right', 'right', 'right', 'left']);
+    var allQ = hist.quincenas, sum = 0; allQ.forEach(function (q) { sum += q.cr; });
+    h += '<div style="font-size:9px;color:#000;margin-bottom:6px">Historial considerado: ' + _rdiaFecha(hist.desde) + ' al ' + _rdiaFecha(hist.hasta) + ' (' + allQ.length + ' quincenas con facturación, promedio ' + N(allQ.length ? sum / allQ.length : 0) + ' cr. por quincena). La tabla muestra las últimas ' + qs.length + '.' + (reMeta ? ' El porcentaje se calcula contra el Reto Estrella vigente.' : '') + '</div>';
+  } else h += para('No fue posible cargar el historial de quincenas anteriores en este momento.');
+  if (ia && ia.analisis_historico) h += para(ia.analisis_historico);
+
+  if (ia && !ia._texto_libre) {
+    /* 6. Diagnóstico */
+    if (ia.diagnostico) {
+      h += sec('Diagnóstico');
+      var dg = ia.diagnostico;
+      if (dg.clasificacion && dg.clasificacion.length) h += '<div style="margin-bottom:5px"><b>Clasificación:</b> ' + e([].concat(dg.clasificacion).join(' · ')) + '</div>';
+      h += para(dg.explicacion);
+      if (dg.fortalezas && dg.fortalezas.length) h += sub('Fortalezas') + bullets(dg.fortalezas);
+      if (dg.debilidades && dg.debilidades.length) h += sub('Aspectos por mejorar') + bullets(dg.debilidades);
+    }
+    /* 7. Hallazgos */
+    if (ia.hallazgos && ia.hallazgos.length) {
+      h += sec('Hallazgos principales');
+      h += tabla(['N.º', 'Hallazgo', 'Evidencia', 'Impacto', 'Nivel'], ia.hallazgos.map(function (x, i) { return [String(i + 1), '<b>' + e(x.titulo) + '</b>', e(x.evidencia), e(x.impacto), chip(x.nivel || '', nivelCol(x.nivel))]; }), ['center', 'left', 'left', 'left', 'left']);
+    }
+    /* 8. Estrategia */
+    if (ia.estrategia && ia.estrategia.length) {
+      h += sec(cx.esGlobal ? 'Estrategia del grupo' : cx.esEstudio ? 'Estrategia del estudio' : 'Estrategia para lograr el Reto Estrella');
+      ia.estrategia.forEach(function (s) { h += '<div class="rdia-av">' + sub(s.eje || 'Eje') + para(s.descripcion) + bullets(s.acciones) + '</div>'; });
+    }
+    if (ia.modelos_prioritarios && ia.modelos_prioritarios.length) {
+      h += sub('Modelos prioritarios');
+      h += tabla(['Modelo', 'Razón', 'Acción'], ia.modelos_prioritarios.map(function (m) { return ['<b>' + e(m.modelo) + '</b>', e(m.razon), e(m.accion)]; }), ['left', 'left', 'left']);
+    }
+    /* 9. Plan de trabajo */
+    if (ia.plan_trabajo && ia.plan_trabajo.length) {
+      h += sec('Plan de trabajo');
+      h += tabla(['N.º', 'Cuándo', 'Acción', 'Responsable', 'Meta', 'Prioridad'], ia.plan_trabajo.map(function (x, i) { return [String(i + 1), e(x.cuando), e(x.accion), e(x.responsable), e(x.meta), chip(x.prioridad || '', nivelCol(x.prioridad))]; }), ['center', 'left', 'left', 'left', 'left', 'left']);
+    }
+    if (ia.metas_plataforma && ia.metas_plataforma.length) {
+      h += sub('Metas por plataforma');
+      h += tabla(['Plataforma', 'Objetivo', 'Justificación'], ia.metas_plataforma.map(function (m) { return ['<b>' + e(m.plataforma) + '</b>', e(m.objetivo), e(m.justificacion)]; }), ['left', 'left', 'left']);
+    }
+    /* 10. Riesgos e indicadores */
+    if (ia.riesgos && ia.riesgos.length) {
+      h += sec('Riesgos y mitigación');
+      h += tabla(['Riesgo', 'Mitigación'], ia.riesgos.map(function (r) { return [e(r.riesgo), e(r.mitigacion)]; }), ['left', 'left']);
+    }
+    if (ia.indicadores_seguimiento && ia.indicadores_seguimiento.length) {
+      h += sec('Indicadores de seguimiento');
+      h += tabla(['Indicador', 'Meta', 'Frecuencia'], ia.indicadores_seguimiento.map(function (r) { return [e(r.indicador), e(r.meta), e(r.frecuencia)]; }), ['left', 'left', 'left']);
+    }
+    if (ia.mensaje_final) { h += sec('Conclusión'); h += para(ia.mensaje_final); }
+  } else if (ia && ia._texto_libre) { h += sec('Análisis'); h += para(ia.resumen_ejecutivo); }
+
+  if (cmpE && cx.esGlobal) { h += sec('Comparativo entre estudios'); h += tabla(['Estudio', 'Lectura', 'Acción'], cmpE.map(function (r) { return ['<b>' + e(r.estudio) + '</b>', e(r.lectura), e(r.accion)]; }), ['left', 'left', 'left']); }
+  if (meta.gestion.length && !cx.esEstudio) {
+    h += sec('Gestiones recientes del monitor (fuente del análisis)');
+    h += tabla(['Fecha', 'Gestión', 'Resultado / compromisos'], meta.gestion.slice(0, 8).map(function (g) { return [_rdiaFecha(g.fecha), e(g.descripcion || g.estrategias || g.tipo || '—'), e([g.resultado, g.compromisos].filter(Boolean).join(' · ') || '—')]; }), ['left', 'left', 'left']);
+  }
+  if (!stats) h += fuentesHtml();
+  if (stats) h += '<div style="margin-top:10px;border-top:1px solid ' + LINE + ';padding-top:6px;font-size:8.5px;color:#000;text-align:justify">Nota: este documento presenta únicamente las estadísticas registradas en el sistema para el período consultado. Las multas no constituyen una fuente de ingreso y el cumplimiento del Reto Estrella elimina las multas de la quincena.</div>';
+  if (!stats) h += '<div style="margin-top:10px;border-top:1px solid ' + LINE + ';padding-top:6px;font-size:8.5px;color:#000;text-align:justify">Nota: este documento combina datos del sistema (facturación, horas, Reto Estrella y gestiones registradas) con un análisis generado por inteligencia artificial. Las recomendaciones son un apoyo a la decisión y no reemplazan el criterio humano; deben ser revisadas por la gerencia y el monitor responsable antes de ejecutarse. Las multas no constituyen una fuente de ingreso y el cumplimiento del Reto Estrella elimina las multas de la quincena.</div>';
+  d.innerHTML = h;
+  return d;
+}
+
+/* Corte de hojas: ningún título ni fila queda partido; el encabezado de cada tabla viaja con su primera fila y se repite en la hoja siguiente */
+async function _rdiaPaginar(nodo) {
+  var host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-30000px;top:0;width:186mm;visibility:hidden';
+  host.appendChild(nodo); document.body.appendChild(host);
+  try {
+    var imgs = Array.prototype.slice.call(nodo.querySelectorAll('img'));
+    await Promise.all(imgs.map(function (im) { return im.complete ? 1 : new Promise(function (ok) { im.onload = im.onerror = ok; setTimeout(ok, 2500); }); }));
+    var W = nodo.getBoundingClientRect().width; if (!W) return;
+    try {
+      Array.prototype.forEach.call(nodo.querySelectorAll('table'), function (t) {
+        if (t.getBoundingClientRect().width <= W + 1 || !t.rows.length) return;
+        var hr = t.rows[0], ws = Array.prototype.map.call(hr.cells, function (c) { return c.getBoundingClientRect().width; }), tot = ws.reduce(function (x, y) { return x + y; }, 0) || 1;
+        t.style.tableLayout = 'fixed'; t.style.width = W + 'px';
+        Array.prototype.forEach.call(hr.cells, function (c, i) { c.style.width = (ws[i] / tot * 100) + '%'; });
+        Array.prototype.forEach.call(t.querySelectorAll('td,th'), function (c) { c.style.overflowWrap = 'anywhere'; c.style.wordBreak = 'break-word'; });
+      });
+    } catch (ew) {}
+    var PH = W * 271 / 186 - 3, guard = 0;
+    var pos = function (el) { var r = el.getBoundingClientRect(), t0 = nodo.getBoundingClientRect().top; return { t: r.top - t0, b: r.bottom - t0 }; };
+    var pageOf = function (y) { return Math.floor((y + 0.5) / PH); };
+    var push = function (el, px) {
+      if (el.tagName === 'TR') { var sp = document.createElement('tr'); sp.className = 'rdia-sp'; sp.innerHTML = '<td colspan="' + (el.cells.length || 1) + '" style="height:' + px + 'px;padding:0;border:0 !important;background:transparent !important"></td>'; el.parentNode.insertBefore(sp, el); }
+      else el.style.marginTop = ((parseFloat(el.style.marginTop) || 0) + px) + 'px';
+    };
+    Array.prototype.slice.call(nodo.querySelectorAll('.rdia-av, tr')).forEach(function (el) {
+      if (guard++ > 5000 || el.className === 'rdia-sp' || el.className === 'rdia-rep') return;
+      var p = pos(el), h = p.b - p.t, pg = pageOf(p.t), bound = (pg + 1) * PH, need = 0, tag = el.tagName;
+      if (h >= PH * 0.9) return;
+      if (tag === 'TR') {
+        var inHead = el.parentNode.tagName === 'THEAD', tbl = el.closest('table');
+        if (inHead) {
+          var fr = tbl.tBodies[0] && tbl.tBodies[0].rows[0];
+          if (p.b > bound + 0.5 || (fr && pageOf(pos(fr).b - 0.5) !== pg)) need = bound - p.t;
+        } else if (p.b > bound + 0.5) need = bound - p.t;
+        if (need > 0.5) push(el, need);
+        if (!inHead) {
+          var th0 = tbl.tHead && tbl.tHead.rows[0], q = pos(el), pgNow = pageOf(q.t + 0.5);
+          if (tbl._rdiaPg == null) tbl._rdiaPg = pgNow;
+          else if (pgNow > tbl._rdiaPg) { if (th0) { var cl = th0.cloneNode(true); cl.className = 'rdia-rep'; el.parentNode.insertBefore(cl, el); } tbl._rdiaPg = pgNow; }
+        }
+      } else {
+        var nx = el.nextElementSibling; while (nx && nx.className && String(nx.className).indexOf('rdia-av') >= 0) nx = nx.nextElementSibling;
+        var nb = p.b;
+        if (nx) { if (nx.tagName === 'TABLE' && nx.rows.length) nb = pos(nx.rows[Math.min(1, nx.rows.length - 1)]).b; else { var pn = pos(nx); nb = Math.min(pn.b, pn.t + 45); } }
+        if (p.b > bound + 0.5 || nb > bound + 0.5) need = bound - p.t;
+        if (need > 0.5) push(el, need);
+      }
+    });
+  } finally { try { host.removeChild(nodo); document.body.removeChild(host); } catch (e) {} }
+}
+async function _rdiaGenerarPdf(nodo, nombreArchivo) {
+  try { await _rdiaPaginar(nodo); } catch (ep) {}
+  if (!window.html2pdf) {
+    await new Promise(function (ok, ko) { var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; sc.onload = ok; sc.onerror = function () { ko(new Error('No se pudo cargar la librería de PDF. Revisa tu conexión.')); }; document.head.appendChild(sc); });
+  }
+  var pie = 'Fornax Studios | Grupo Empresarial J&D | Documento de uso interno — Confidencial';
+  var sx = window.pageXOffset || 0, sy = window.pageYOffset || 0; window.scrollTo(0, 0);
+  try {
+    await window.html2pdf().set({ margin: [10, 12, 16, 12], filename: nombreArchivo, image: { type: 'jpeg', quality: .98 }, html2canvas: { scale: (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '') ? 1.5 : 2), useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: Math.max(document.documentElement.clientWidth || 0, 320) },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true }, pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.rdia-av'] } })
+      .from(nodo).toPdf().get('pdf').then(function (pdf) {
+        var n = pdf.internal.getNumberOfPages();
+        for (var i = 1; i <= n; i++) { pdf.setPage(i); pdf.setDrawColor(14, 107, 168); pdf.setLineWidth(0.3); pdf.line(12, 283, 198, 283); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(89, 89, 89); pdf.text(pie, 12, 288); pdf.text('Página ' + i + ' de ' + n, 198, 288, { align: 'right' }); }
+      }).save();
+  } finally { window.scrollTo(sx, sy); }
+}
+
+/* ═══ Menú del botón y acción ═══ */
+function rdiaMenu(id) {
+  var m = document.getElementById('rdia-menu-' + id); if (!m) return;
+  var abierto = m.style.display !== 'none';
+  Array.prototype.forEach.call(document.querySelectorAll('[id^="rdia-menu-"]'), function (x) { x.style.display = 'none'; });
+  if (!abierto) m.style.display = 'block';
+}
+if (!window._rdiaMenuHook) {
+  window._rdiaMenuHook = true;
+  document.addEventListener('click', function (ev) {
+    try { if (!ev.target.closest || !ev.target.closest('[data-rdia-wrap]')) Array.prototype.forEach.call(document.querySelectorAll('[id^="rdia-menu-"]'), function (x) { x.style.display = 'none'; }); } catch (e) {}
+  });
+}
+/* Respeta el mismo permiso que usa AION: ia_permisos_perfil.ia_habilitado (admin, gerencia y super admin siempre tienen IA) */
+async function _rdiaIaPermitida() {
+  try {
+    var rol = String((typeof _jdCurrentUser !== 'undefined' && _jdCurrentUser && _jdCurrentUser.rol) || '').toLowerCase();
+    if (['super_admin', 'superadmin', 'admin', 'gerencia'].indexOf(rol) >= 0) return true;
+    var db = (typeof _supaDb !== 'undefined') ? _supaDb : null; if (!db) return true;
+    var r = await db.from('ia_permisos_perfil').select('ia_habilitado').eq('rol', rol).eq('activo', true).single();
+    if (!r.error && r.data && r.data.ia_habilitado === false) return false;
+  } catch (e) {}
+  return true;
+}
+async function rdiaDescargar(id, modo) {
+  modo = (modo === 'stats') ? 'stats' : 'ia';
+  try { var mm = document.getElementById('rdia-menu-' + id); if (mm) mm.style.display = 'none'; } catch (e) {}
+  var cx = window._rdiaCtx && window._rdiaCtx[id];
+  if (!cx) { try { toast('Vuelve a abrir el detalle y presiona el botón de nuevo.', 'warning'); } catch (e) {} return; }
+  if (window._rdiaBusy) { try { toast('Ya hay un informe en proceso. Espera a que termine.', 'warning'); } catch (e) {} return; }
+  window._rdiaBusy = true;
+  var btn = document.getElementById('rdia-btn-' + id), lbl = btn ? btn.querySelector('span') : null, orig = lbl ? lbl.textContent : '', t0 = Date.now(), paso = '', timer = null;
+  var setP = function (t) { paso = t; if (btn) btn.disabled = true; if (lbl) lbl.textContent = t; };
+  var f = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); };
+  try {
+    var meta, hist = null, P, ia = null, iaErr = '';
+    if (modo === 'stats') {
+      setP('Generando el PDF…');
+      meta = { infos: cx.noms.map(_rdiaModInfo), reHist: [], gestion: [], multas: [], racha: null, horarioBase: [], horarioBaseHoras: 0, solicitudes: [], asis: null, verif: null };
+      P = _rdiaPayload(cx, meta, null);
+    } else {
+      setP('Recopilando información…');
+      meta = await _rdiaMeta(cx);
+      setP('Cargando el historial…');
+      try { hist = await _rdiaHist(cx, meta); } catch (eh) { hist = null; }
+      setP('Consultando horarios y excusas…');
+      try { meta.asis = await _rdiaAsis(cx, meta); } catch (ea) { meta.asis = { error: (ea && ea.message) || 'error al consultar horarios' }; }
+      P = _rdiaPayload(cx, meta, hist);
+      setP('Analizando con IA…');
+      timer = setInterval(function () { if (lbl && paso.indexOf('Analizando') === 0) lbl.textContent = 'Analizando con IA… ' + Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
+      if (!(await _rdiaIaPermitida())) iaErr = 'Tu perfil no tiene la IA habilitada en AION; pide a gerencia que la active.';
+      else try { ia = await _rdiaIA(P, cx.esEstudio, cx.esGlobal); } catch (ei) { iaErr = (ei && ei.message) || 'Error desconocido'; if (ei && ei.name === 'AbortError') iaErr = 'La IA tardó demasiado en responder.'; }
+      clearInterval(timer); timer = null;
+      if (ia && !ia._texto_libre) { try { meta.verif = _rdiaVerificar(ia, P); if (_rdiaRolAdmin()) _rdiaMarcar(ia, meta.verif.todas); } catch (ev) {} }
+      setP('Generando el PDF…');
+    }
+    var nombre = (modo === 'stats' ? 'Estadisticas_' : 'Estadisticas_IA_') + f(cx.nombreLimpio) + '_' + cx.days[0].fecha + '_a_' + cx.days[cx.days.length - 1].fecha + '.pdf';
+    var nodo = _rdiaNodo(cx, meta, hist, P, ia, iaErr, modo);
+    await _rdiaGenerarPdf(nodo, nombre);
+    try { toast(modo === 'stats' ? 'PDF de estadísticas generado.' : (ia ? 'PDF generado con el análisis de IA.' : 'PDF generado sin el análisis de IA (' + iaErr + ').'), (modo === 'stats' || ia) ? 'success' : 'warning'); } catch (e) {}
+  } catch (e) {
+    try { toast('No se pudo generar el PDF: ' + ((e && e.message) || e), 'error'); } catch (e2) {}
+  } finally {
+    if (timer) clearInterval(timer);
+    window._rdiaBusy = false;
+    if (btn) btn.disabled = false; if (lbl) lbl.textContent = orig;
+  }
+}
+
+/* ═══ Panel «Análisis por estudio / global» (administración, ejecutivo comercial y estudio) ═══ */
+function _rdiaRolAdmin() { try { var r = _accRol((typeof _jdCurrentUser !== 'undefined' && _jdCurrentUser && _jdCurrentUser.rol) || ''); return ['super_admin', 'gerencia', 'admin'].indexOf(r) >= 0; } catch (e) { return false; } }
+function _rdiaPanelEstudios(d, o) {
+  var rol = ''; try { rol = _accRol((typeof _jdCurrentUser !== 'undefined' && _jdCurrentUser && _jdCurrentUser.rol) || ''); } catch (e) {}
+  if (['super_admin', 'gerencia', 'admin', 'ejecutivo', 'estudio'].indexOf(rol) < 0) return '';
+  if (o && o.totalLabel === 'TOTAL MODELO') return '';
+  var groups = {}, tot = {}, cnt = {}, todas = [], sinEst = 'Modelos referidos e independientes';
+  (d.orderedMods || []).forEach(function (n) {
+    var st = (d.modStudio || {})[n] || (o && o.agrupar ? sinEst : ''); if (!st) return;
+    todas.push(n); (groups[st] = groups[st] || []).push(n);
+    tot[st] = (tot[st] || 0) + ((d.modelTotals || {})[n] || 0);
+    if (String(n).indexOf('\ud83d\udcca') !== 0 && ((d.modelTotals || {})[n] || 0) !== 0) cnt[st] = (cnt[st] || 0) + 1;
+  });
+  var names = Object.keys(groups).sort(function (a, b) { return (tot[b] || 0) - (tot[a] || 0); });
+  if (!names.length) return '';
+  var grupos = names.map(function (n) { return { nombre: n, noms: groups[n] }; });
+  var admin = ['super_admin', 'gerencia', 'admin'].indexOf(rol) >= 0, modoFull = !o && names.length >= 1;
+  var gEtiq = o && o.agrupar ? 'Todo mi grupo de modelos y estudios' : (admin && names.length > 1 ? 'Todo el grupo empresarial' : (names.length > 1 ? 'Todos los estudios' : 'Todo el estudio · ' + names[0]));
+  var gTot = names.reduce(function (a, n) { return a + (tot[n] || 0); }, 0), gCnt = names.reduce(function (a, n) { return a + (cnt[n] || 0); }, 0);
+  var histBase = o ? { estudio: o.estudio, soloIds: o.soloIds, globalStudios: o.globalStudios, sinGlobal: o.sinGlobal } : { estudio: d.estudio || '__todos__' };
+  window._rdiaPanelData = { matrix: d.matrix, matrixPlat: d.matrixPlat, horasDet: d.horasDet || {}, plats: d.plats, histBase: histBase, grupos: grupos, gEtiq: gEtiq, todas: todas,
+    list: (modoFull ? names.map(function (n) { return { name: n, noms: groups[n] }; }) : []) };
+  var cardS = 'text-align:left;cursor:pointer;background:#fff;border:1px solid rgba(0,80,160,.14);border-radius:10px;padding:10px 12px;font-family:inherit;box-shadow:0 1px 4px rgba(11,45,91,.05)';
+  var card = function (id, click, nom, sub, val, glob) {
+    return '<button type="button" id="rdia-est-card-' + id + '" onclick="' + click + '" style="' + cardS + (glob ? ';background:linear-gradient(135deg,#0B2D5B,#0E6BA8);border-color:#0B2D5B' : '') + '">'
+      + '<div style="font-size:12.5px;font-weight:700;color:' + (glob ? '#fff' : '#0B2D5B') + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + _rdiaEsc(nom) + '">' + _rdiaEsc(nom) + '</div>'
+      + '<div style="font-size:10.5px;color:' + (glob ? 'rgba(255,255,255,.8)' : '#6888A8') + ';margin-top:1px">' + sub + '</div>'
+      + '<div style="font-size:17px;font-weight:700;margin-top:4px;color:' + (glob ? '#fff' : (val < 0 ? '#C00000' : '#007A50')) + '">' + _estFmt(Math.round(val || 0)) + ' cr.</div>'
+      + '<div style="font-size:10.5px;font-weight:600;color:' + (glob ? '#DCE6F0' : '#0E6BA8') + ';margin-top:5px">Ver detalle, PDF y análisis IA</div></button>';
+  };
+  var h = '<div style="padding:14px 16px;background:#F5F8FC;border-bottom:1px solid rgba(0,80,160,.14)">'
+    + '<div style="font-size:14px;font-weight:700;color:#0B2D5B;line-height:1.2">' + (modoFull ? 'Análisis por estudio y global' : 'Análisis de todo el grupo') + '</div>'
+    + '<div style="font-size:11px;color:#6888A8;margin:1px 0 10px">' + (modoFull ? 'Elige un estudio, o el análisis global, para ver su detalle por día, descargar el PDF y generar el análisis de IA del período seleccionado.' : 'Descarga el PDF y el análisis de IA de todo el conjunto de modelos y estudios de esta vista.') + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">';
+  if (names.length > 1 || !modoFull) h += card('g', 'rdiaVerEstudio(-1)', gEtiq, (names.filter(function (n) { return n !== sinEst; }).length) + ' estudio(s) · ' + gCnt + ' modelo(s) con facturación', gTot, true);
+  if (modoFull) names.forEach(function (n, i) { h += card(i, 'rdiaVerEstudio(' + i + ')', n, (cnt[n] || 0) + ' modelo(s) con facturación', tot[n] || 0, false); });
+  return h + '</div><div id="rdia-panel-det" style="margin-top:12px"></div></div>';
+}
+function rdiaVerEstudio(i) {
+  var D = window._rdiaPanelData, host = document.getElementById('rdia-panel-det'); if (!D || !host) return;
+  var glob = (i === -1), it = glob ? { name: D.gEtiq, noms: D.todas } : D.list[i]; if (!it) return;
+  Array.prototype.forEach.call(document.querySelectorAll('[id^="rdia-est-card-"]'), function (b) { b.style.boxShadow = '0 1px 4px rgba(11,45,91,.05)'; b.style.outline = 'none'; });
+  var cb = document.getElementById('rdia-est-card-' + (glob ? 'g' : i)); if (cb) cb.style.outline = '2px solid #0E6BA8';
+  var scope = glob ? { global: true, grupos: D.grupos, histOpts: D.histBase, etiqueta: D.gEtiq } : null;
+  host.innerHTML = _rdEstTrazaAgr({ plats: D.plats, matrix: D.matrix, matrixPlat: D.matrixPlat, horasDet: D.horasDet, __scope: scope }, (glob ? '\ud83c\udf10 ' : '\ud83c\udfe2 ') + it.name, it.noms);
+  try { host.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+}
+
 // Detalle por día muy específico: por cada día, créditos y horas de cada plataforma, total de créditos y horas del día.
 // Horas del día = mayor tiempo conectado entre plataformas (una modelo puede estar en varias a la vez); en estudios se suman los modelos.
 function _rdEstTrazaAgr(c, titulo, noms) {
@@ -109716,8 +110801,13 @@ function _rdEstTrazaAgr(c, titulo, noms) {
     });
   });
   var ds = Object.keys(dayTot).filter(function(d){ return (dayTot[d] || 0) !== 0; }).sort();
-  var wrap = function(inner) { return '<div style="background:rgba(0,80,160,.04);padding:10px 16px;border-top:2px solid rgba(0,80,160,.18)">' + inner + '</div>'; };
-  if (!ds.length) return wrap('<div style="font-size:11px;font-weight:700;color:#0050A0">📅 Detalle por día — ' + titulo + ' (0 días)</div>');
+  var wrap = function(inner) { return '<div style="padding:14px 16px 16px;background:#F5F8FC;border-top:1px solid rgba(0,80,160,.14)"><div style="background:#fff;border:1px solid rgba(0,80,160,.12);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(11,45,91,.06)">' + inner + '</div></div>'; };
+  var _rid = null;
+  var ttl = function(n) { return '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap"><span style="width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#0B2D5B,#0E6BA8);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></span><div><div style="font-size:14px;font-weight:700;color:#0B2D5B;line-height:1.2">Detalle por d\u00eda</div><div style="font-size:11px;color:#6888A8;margin-top:1px">' + titulo + ' \u00b7 ' + n + ' d\u00edas</div></div>' + (_rid ? '<div data-rdia-wrap="1" style="margin-left:auto;position:relative"><button id="rdia-btn-' + _rid + '" onclick="rdiaMenu(\'' + _rid + '\')" title="Descargar el detalle en PDF" style="display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:none;border-radius:8px;background:linear-gradient(135deg,#0B2D5B,#0E6BA8);color:#fff;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px rgba(11,45,91,.18)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg><span>Descargar PDF</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>'
+      + '<div id="rdia-menu-' + _rid + '" style="display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:310px;background:#fff;border:1px solid rgba(0,80,160,.16);border-radius:10px;box-shadow:0 10px 28px rgba(11,45,91,.22);padding:6px">'
+      + '<button type="button" onclick="rdiaDescargar(\'' + _rid + '\',\'stats\')" style="display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:9px 11px;cursor:pointer;font-family:inherit" onmouseover="this.style.background=\'#EEF4FC\'" onmouseout="this.style.background=\'none\'"><div style="font-size:12px;font-weight:700;color:#0B2D5B">Solo estad\u00edsticas</div><div style="font-size:10.5px;color:#6888A8;margin-top:1px">Descarga inmediata, sin an\u00e1lisis de IA</div></button>'
+      + '<button type="button" onclick="rdiaDescargar(\'' + _rid + '\',\'ia\')" style="display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:9px 11px;cursor:pointer;font-family:inherit" onmouseover="this.style.background=\'#EEF4FC\'" onmouseout="this.style.background=\'none\'"><div style="font-size:12px;font-weight:700;color:#0B2D5B">Estad\u00edsticas con an\u00e1lisis de IA</div><div style="font-size:10.5px;color:#6888A8;margin-top:1px">Historial, asistencia con excusas y plan de trabajo. Tarda entre 30 y 90 segundos</div></button></div></div>' : '') + '</div>'; };
+  if (!ds.length) return wrap(ttl(0));
   // Plataformas con actividad (créditos u horas) en el período
   var act = plats.filter(function(p) {
     return ds.some(function(d){ return ((dayPlat[d] || {})[p.key] || 0) !== 0 || ((dayHPlat[d] || {})[p.key] || 0) > 0; });
@@ -109730,34 +110820,65 @@ function _rdEstTrazaAgr(c, titulo, noms) {
       platH[p.key] = (platH[p.key] || 0) + (((dayHPlat[d] || {})[p.key]) || 0);
     });
   });
-  var chip = function(lbl, val, col) { return '<span style="display:inline-block;margin:0 8px 4px 0;padding:4px 9px;border-radius:6px;background:#fff;border:1px solid rgba(0,80,160,.14);font-size:10px;color:#6888A8">' + lbl + ' <b style="color:' + col + ';font-size:11px">' + val + '</b></span>'; };
-  var th = 'padding:6px 10px;background:#0B2D5B;font-weight:700;white-space:nowrap;border:1px solid rgba(0,0,0,.08)';
-  var td = 'padding:5px 10px;border:1px solid rgba(0,80,160,.07)';
-  var h = '<div style="font-size:11px;font-weight:700;color:#0050A0;margin-bottom:6px">📅 Detalle por día — ' + titulo + ' (' + ds.length + ' días)</div>';
-  h += '<div style="margin-bottom:6px">' + chip('Total créditos', fmt(totCr) + ' cr.', totCr < 0 ? '#C00000' : '#007A50') + chip('Días con facturación', ds.length, '#0B2D5B')
-     + chip('Horas conectada', _rdEstFmtH(totH), '#0B2D5B') + chip('Promedio por día', fmt(Math.round(totCr / ds.length)) + ' cr.', '#0B2D5B') + '</div>';
-  h += '<div style="overflow-x:auto"><table style="border-collapse:collapse;font-size:11px"><thead><tr><th style="' + th + ';color:rgba(255,255,255,.8);text-align:left">FECHA</th>';
-  act.forEach(function(p){ h += '<th style="' + th + ';color:' + p.color + ';text-align:right" title="' + p.label + ' — créditos y horas">' + p.label.toUpperCase() + '<div style="font-size:8px;font-weight:600;color:rgba(255,255,255,.55)">créditos · horas</div></th>'; });
-  h += '<th style="' + th + ';color:#86efac;text-align:right">TOTAL DEL DÍA<div style="font-size:8px;font-weight:600;color:rgba(255,255,255,.55)">créditos · horas</div></th></tr></thead><tbody>';
-  ds.forEach(function(d, di) {
+  try {
+    window._rdiaSeq = (window._rdiaSeq || 0) + 1; _rid = 'rdia' + window._rdiaSeq;
+    var _nomL = String(titulo || '').replace(/^\s*(\ud83c\udfe2|\ud83c\udf10)\s*/, '').trim();
+    var _pe = null;
+    if (c.__scope && c.__scope.grupos) {
+      _pe = c.__scope.grupos.map(function (gr) {
+        var cr = 0, hh = 0, nm = 0;
+        gr.noms.forEach(function (n) { var t = 0; ds.forEach(function (d) { var v = ((c.matrix[n] || {})[d]) || 0; t += v; var hd = (((c.horasDet || {})[n] || {})[d]) || {}, mp = ((c.matrixPlat || {})[n] || {})[d] || {}; Object.keys(hd).forEach(function (k) { if (mp[k]) hh += hd[k]; }); }); cr += t; if (t) nm++; });
+        return { nombre: gr.nombre, modelos_con_facturacion: nm, creditos: Math.round(cr), horas: Math.round(hh * 10) / 10 };
+      });
+    }
+    window._rdiaCtx[_rid] = { titulo: titulo, esEstudio: /^\s*(\ud83c\udfe2|\ud83c\udf10)/.test(titulo || ''), esGlobal: /^\s*\ud83c\udf10/.test(titulo || ''), scope: c.__scope || null, porEstudio: _pe, estudioNombre: _nomL, nombreLimpio: _nomL, noms: noms.slice(),
+      plats: act.map(function(p){ return { key: p.key, label: p.label, color: p.color }; }), totCr: totCr, totH: totH, platCr: platCr, platH: platH,
+      days: ds.map(function(d){ return { fecha: d, cr: dayTot[d] || 0, h: dayH[d] || 0, p: dayPlat[d] || {}, hp: dayHPlat[d] || {} }; }) };
+    var _ks = Object.keys(window._rdiaCtx); if (_ks.length > 60) delete window._rdiaCtx[_ks[0]];
+  } catch (_e) { _rid = null; }
+  var INK = '#0B2D5B', MUT = '#6888A8', SOFT = '#8FA3BE', NONE = '#C5D2E2';
+  var maxTot = 0; ds.forEach(function(d){ if (dayTot[d] > maxTot) maxTot = dayTot[d]; });
+  var tile = function(lbl, val, col, hero) {
+    var bg = hero ? 'background:linear-gradient(135deg,#047857,#10B981);border:none' : 'background:#F5F8FC;border:1px solid rgba(0,80,160,.10)';
+    return '<div style="' + bg + ';border-radius:10px;padding:10px 14px"><div style="font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:' + (hero ? 'rgba(255,255,255,.88)' : MUT) + '">' + lbl + '</div>'
+      + '<div style="font-size:18px;font-weight:700;margin-top:2px;color:' + (hero ? '#FFFFFF' : col) + '">' + val + '</div></div>';
+  };
+  var th = 'padding:9px 14px;background:#F5F8FC;border-bottom:1px solid rgba(0,80,160,.14);font-size:10px;font-weight:700;letter-spacing:.06em;color:#4A6585;white-space:nowrap;text-transform:uppercase';
+  var td = 'padding:8px 14px;border-bottom:1px solid rgba(0,80,160,.06)';
+  var sub = '<div style="font-size:9px;font-weight:500;letter-spacing:0;text-transform:none;color:' + SOFT + ';margin-top:1px">cr\u00e9ditos \u00b7 horas</div>';
+  var h = ttl(ds.length);
+  h += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">'
+     + tile('Total cr\u00e9ditos', fmt(totCr) + ' cr.', totCr < 0 ? '#C00000' : '#007A50', totCr >= 0)
+     + tile('D\u00edas con facturaci\u00f3n', ds.length, INK) + tile('Horas conectada', _rdEstFmtH(totH), INK)
+     + tile('Promedio por d\u00eda', fmt(Math.round(totCr / ds.length)) + ' cr.', INK) + '</div>';
+  h += '<div style="overflow-x:auto;border:1px solid rgba(0,80,160,.12);border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums"><thead><tr><th style="' + th + ';text-align:left">Fecha</th>';
+  act.forEach(function(p){ h += '<th style="' + th + ';text-align:right" title="' + p.label + ' \u2014 cr\u00e9ditos y horas"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + p.color + ';margin-right:6px"></span>' + p.label + sub + '</th>'; });
+  h += '<th style="' + th + ';text-align:right;border-left:1px solid rgba(0,80,160,.14);color:#0B2D5B">Total del d\u00eda' + sub + '</th></tr></thead><tbody>';
+  ds.forEach(function(d) {
     var pts = d.split('-'), lab = pts.length === 3 ? pts[2] + '/' + pts[1] + '/' + pts[0] : d;
-    var dow = ''; if (pts.length === 3) { var dt = new Date(Date.UTC(+pts[0], +pts[1] - 1, +pts[2])); dow = DIAS[dt.getUTCDay()] + ' '; }
-    h += '<tr style="background:' + (di % 2 === 0 ? '#FFFFFF' : '#F5F8FC') + '"><td style="' + td + ';white-space:nowrap;color:#0B2D5B;font-weight:600">' + dow + lab + '</td>';
+    var dow = '', fin = false; if (pts.length === 3) { var dt = new Date(Date.UTC(+pts[0], +pts[1] - 1, +pts[2])); var gd = dt.getUTCDay(); dow = DIAS[gd]; fin = (gd === 0 || gd === 6); }
+    var bgr = fin ? '#F8FBFE' : '#FFFFFF';
+    h += '<tr style="background:' + bgr + '" onmouseover="this.style.background=\'#EEF4FC\'" onmouseout="this.style.background=\'' + bgr + '\'"><td style="' + td + ';white-space:nowrap"><span style="display:inline-block;min-width:32px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:' + (fin ? '#0E6BA8' : MUT) + '">' + dow + '</span><b style="color:' + INK + ';font-weight:600">' + lab + '</b></td>';
     act.forEach(function(p) {
       var pv = (dayPlat[d] || {})[p.key] || 0, ph = (dayHPlat[d] || {})[p.key] || 0;
-      h += '<td style="' + td + ';text-align:right;white-space:nowrap"><b style="color:' + (pv < 0 ? '#C00000' : (pv > 0 ? p.color : 'rgba(104,136,168,.35)')) + '">' + (pv !== 0 ? fmt(pv) + ' cr.' : '—') + '</b>'
-         + '<span style="color:#8FA3BE"> · </span><span style="color:' + (ph > 0 ? '#334E75' : 'rgba(104,136,168,.35)') + ';font-weight:600">' + _rdEstFmtH(ph) + '</span></td>';
+      h += '<td style="' + td + ';text-align:right;white-space:nowrap">'
+         + (pv !== 0 ? '<b style="color:' + (pv < 0 ? '#C00000' : p.color) + ';font-weight:700">' + fmt(pv) + ' cr.</b>' : '<span style="color:' + NONE + '">\u2014</span>')
+         + '<span style="display:inline-block;min-width:54px;margin-left:8px;font-size:11px;color:' + (ph > 0 ? '#5B7394' : NONE) + '">' + _rdEstFmtH(ph) + '</span></td>';
     });
-    h += '<td style="' + td + ';text-align:right;white-space:nowrap"><b style="color:' + (dayTot[d] < 0 ? '#C00000' : '#007A50') + '">' + fmt(dayTot[d]) + ' cr.</b><span style="color:#8FA3BE"> · </span><span style="color:#0B2D5B;font-weight:700">' + _rdEstFmtH(dayH[d] || 0) + '</span></td></tr>';
+    var pct = maxTot > 0 && dayTot[d] > 0 ? Math.max(4, Math.round(dayTot[d] / maxTot * 100)) : 0;
+    h += '<td style="' + td + ';text-align:right;white-space:nowrap;min-width:150px;border-left:1px solid rgba(0,80,160,.14)"><b style="color:' + (dayTot[d] < 0 ? '#C00000' : '#007A50') + ';font-weight:700">' + fmt(dayTot[d]) + ' cr.</b>'
+       + '<span style="display:inline-block;min-width:54px;margin-left:8px;font-size:11px;font-weight:600;color:' + INK + '">' + _rdEstFmtH(dayH[d]) + '</span>'
+       + '<div style="height:3px;border-radius:2px;background:rgba(0,80,160,.08);margin-top:5px"><div style="width:' + pct + '%;height:100%;border-radius:2px;background:linear-gradient(90deg,#0E6BA8,#10B981)"></div></div></td></tr>';
   });
-  h += '<tr style="background:rgba(0,80,160,.08)"><td style="' + td + ';font-weight:800;color:#0050A0">TOTAL PERÍODO</td>';
+  var ft = 'padding:10px 14px;background:#0B2D5B;color:#FFFFFF;font-weight:700;white-space:nowrap';
+  h += '<tr><td style="' + ft + ';font-size:11px;letter-spacing:.06em;text-transform:uppercase">Total per\u00edodo</td>';
   act.forEach(function(p) {
     var pc = platCr[p.key] || 0, ph2 = platH[p.key] || 0;
-    h += '<td style="' + td + ';text-align:right;white-space:nowrap"><b style="color:' + (pc < 0 ? '#C00000' : p.color) + '">' + (pc !== 0 ? fmt(pc) + ' cr.' : '—') + '</b><span style="color:#8FA3BE"> · </span><span style="color:#334E75;font-weight:700">' + _rdEstFmtH(ph2) + '</span></td>';
+    h += '<td style="' + ft + ';text-align:right">' + (pc !== 0 ? fmt(pc) + ' cr.' : '\u2014') + '<span style="display:inline-block;min-width:54px;margin-left:8px;font-size:11px;font-weight:600;color:rgba(255,255,255,.78)">' + _rdEstFmtH(ph2) + '</span></td>';
   });
-  h += '<td style="' + td + ';text-align:right;white-space:nowrap"><b style="color:#007A50">' + fmt(totCr) + ' cr.</b><span style="color:#8FA3BE"> · </span><span style="color:#0B2D5B;font-weight:800">' + _rdEstFmtH(totH) + '</span></td></tr>';
+  h += '<td style="' + ft + ';text-align:right;border-left:1px solid rgba(255,255,255,.25)">' + fmt(totCr) + ' cr.<span style="display:inline-block;min-width:54px;margin-left:8px;font-size:11px;font-weight:700;color:rgba(255,255,255,.9)">' + _rdEstFmtH(totH) + '</span></td></tr>';
   h += '</tbody></table></div>';
-  h += '<div style="margin-top:6px;font-size:10px;color:#8FA3BE">Las horas de cada plataforma son las registradas ese día; las horas del día toman la plataforma con más tiempo conectado (una modelo puede estar en varias a la vez)' + (noms.length > 1 ? ' y se suman entre los modelos' : '') + '.</div>';
+  h += '<div style="margin-top:10px;font-size:10px;color:' + SOFT + '">Las horas de cada plataforma son las registradas ese d\u00eda; las horas del d\u00eda toman la plataforma con m\u00e1s tiempo conectado (una modelo puede estar en varias a la vez)' + (noms.length > 1 ? ' y se suman entre los modelos' : '') + '.</div>';
   return wrap(h);
 }
 

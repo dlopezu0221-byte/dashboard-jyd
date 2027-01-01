@@ -153583,7 +153583,7 @@ function helAbrirCSV() {
 function helCerrarCSV() {
   document.getElementById('hel-csv-panel').style.display = 'none';
   document.body.style.overflow = '';
-  _helCSVRows = []; _helCSVHeaders = [];
+  _helCSVRows = []; _helCSVHeaders = []; window._helCSVDaily = null;
   var fi = document.getElementById('hel-csv-file');
   if (fi) fi.value = '';
 }
@@ -153880,11 +153880,25 @@ function helCSVFechaDeNombreColumna(colName) {
   var _meses={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12,
               ene:1,abr:4,ago:8,dic:12};
   /* Formato: "[Día semana] Mes DD"  ej. "Thu Oct 01" o "Oct 01" o "01/Oct" */
-  var m=/\b([a-z]{3})\b.*?(\d{1,2})$/i.exec(colName);
+  /* Primero se busca el MES (jan…dec) seguido del día: así "Sun Dec 27" no toma "Sun" como si fuera el mes */
+  var m=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)[a-z]*\.?\s*(\d{1,2})\b/i.exec(colName) || /\b([a-z]{3})\b.*?(\d{1,2})$/i.exec(colName);
   if (m) {
     var mo=_meses[(m[1]||'').toLowerCase()];
     var day=parseInt(m[2],10);
     if (mo && day>=1 && day<=31) {
+      /* Si el nombre trae el día de la semana ("Sun Dec 27"), el año es el más cercano a hoy en que esa fecha cae en ese día */
+      var _wm=/\b(mon|tue|wed|thu|fri|sat|sun)\b/i.exec(colName);
+      if (_wm) {
+        var _wd={sun:0,mon:1,tue:2,wed:3,thu:4,fri:5,sat:6}[_wm[1].toLowerCase()];
+        var _hoy=new Date(), _best=null, _bestD=Infinity;
+        for (var _yy=_hoy.getFullYear()-3; _yy<=_hoy.getFullYear()+1; _yy++) {
+          var _dd=new Date(Date.UTC(_yy,mo-1,day));
+          if (_dd.getUTCMonth()!==mo-1 || _dd.getUTCDay()!==_wd) continue;
+          var _df=Math.abs(_dd.getTime()-_hoy.getTime());
+          if (_df<_bestD){ _bestD=_df; _best=_yy; }
+        }
+        if (_best!==null) return _best+'-'+('0'+mo).slice(-2)+'-'+('0'+day).slice(-2);
+      }
       var yr=new Date().getFullYear();
       /* Si el mes es futuro (>2 meses), asumir año anterior */
       var nowMo=new Date().getMonth()+1;
@@ -153917,6 +153931,34 @@ function helCSVColEsFecha(colName) {
       || /\b(mon|tue|wed|thu|fri|sat|sun)\b/i.test(colName)
       || /\b\d{4}-\d{2}-\d{2}\b/.test(colName)
       || /\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}\b/.test(colName);
+}
+
+/* ── Formato semanal de Streamate ("dailytime"): columnas User ID, Nickname, Minutes (All/Paid/Paid %),
+   una columna por día ("Sun Dec 27") y Total. Se importa SOLO la fila "All" (minutos totales en línea) de cada día. ── */
+function helCSVDetectarSemanal(headers, rows) {
+  try {
+    var tipo='', nick='';
+    (headers||[]).forEach(function(h){
+      var l=(h||'').toLowerCase().trim();
+      if (!tipo && (l==='minutes'||l==='minutos')) tipo=h;
+      if (!nick && /^(nickname|performer|model|modelo|username)$/i.test(l)) nick=h;
+    });
+    if (!tipo || !nick) return null;
+    var hayAll=(rows||[]).some(function(r){ return String(r[tipo]||'').trim().toLowerCase()==='all'; });
+    if (!hayAll) return null;
+    var dias=[];
+    (headers||[]).forEach(function(h){
+      if (h===tipo || h===nick) return;
+      var l=(h||'').toLowerCase().trim();
+      if (l==='total' || l==='all') return;
+      if (!helCSVColEsFecha(h)) return;
+      var f=helCSVFechaDeNombreColumna(h);
+      if (f) dias.push({col:h, fecha:f});
+    });
+    if (!dias.length) return null;
+    dias.sort(function(a,b){ return a.fecha<b.fecha?-1:(a.fecha>b.fecha?1:0); });
+    return { tipo:tipo, nick:nick, days:dias, desde:dias[0].fecha, hasta:dias[dias.length-1].fecha };
+  } catch (e) { console.warn('[HEL-CSV semanal]', e); return null; }
 }
 
 /* ── Normalizar horas a número decimal ── */
@@ -154036,7 +154078,9 @@ function _helCSVPoblarPaso2(parsed) {
   if (!parsed.headers.length){ toast('Archivo vacío o formato no reconocido','error'); return; }
   _helCSVHeaders=parsed.headers;
   _helCSVRows=parsed.rows;
+  window._helCSVDaily=helCSVDetectarSemanal(parsed.headers, parsed.rows);
   var auto=helCSVAutoCol(parsed.headers);
+  if (window._helCSVDaily) auto.modelo=window._helCSVDaily.nick;
   function mkOpts(sel) {
     var o='<option value="">— elegir columna —</option>';
     _helCSVHeaders.forEach(function(h){
@@ -154102,6 +154146,33 @@ function helCSVProcesar() {
 
 /* ── Actualizar vista previa (llamar al cambiar selector de columna) ── */
 function helCSVRefrescarPreview() {
+  var _dl=window._helCSVDaily;
+  if (_dl) {
+    var _pv=document.getElementById('hel-csv-preview');
+    var _nm=0,_sm=0,_h='';
+    var _rowsAll=_helCSVRows.filter(function(r){ return String(r[_dl.tipo]||'').trim().toLowerCase()==='all'; });
+    var _lineas=_rowsAll.map(function(r){
+      var nom=(r[_dl.nick]||'').trim(), mat=helCSVMatchMod(nom), tot=0;
+      _dl.days.forEach(function(d){ tot+=helCSVNormHoras(r[d.col]||'0'); });
+      if (mat) _nm++; else _sm++;
+      return '<tr style="border-bottom:1px solid var(--border)"><td style="padding:4px 8px">'+helEscHtml(nom)+'</td>'
+        +'<td style="padding:4px 8px;font-weight:600;color:'+(mat?'var(--success)':'var(--danger)')+'">'+(mat?'✅ '+helEscHtml(mat.nombre||''):(_helCSVMods.length===0?'⏳ Cargando...':'⚠ No encontrado'))+'</td>'
+        +'<td style="padding:4px 8px;text-align:right">'+(tot/60).toFixed(1)+' h</td></tr>';
+    }).join('');
+    if (!_dl.desdeSel) _dl.desdeSel=_dl.desde;
+    if (!_dl.hastaSel) _dl.hastaSel=_dl.hasta;
+    _h='<div style="background:rgba(82,201,122,.08);border:1px solid rgba(82,201,122,.4);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;line-height:1.5">'
+      +'<strong>Formato semanal de Streamate detectado.</strong> Se importan los minutos de la fila <strong>"All"</strong> (tiempo total en línea) de cada día, convertidos a horas. Las filas "Paid" y "Paid %" se ignoran.'
+      +'<div style="margin-top:6px">Días en el archivo: <strong>'+_dl.desde+'</strong> al <strong>'+_dl.hasta+'</strong> ('+_dl.days.length+' días). Importar solo del '
+      +'<input type="date" value="'+_dl.desdeSel+'" onchange="window._helCSVDaily.desdeSel=this.value" style="background:var(--card2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:3px 6px;font-size:12px"> al '
+      +'<input type="date" value="'+_dl.hastaSel+'" onchange="window._helCSVDaily.hastaSel=this.value" style="background:var(--card2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:3px 6px;font-size:12px"></div></div>'
+      +'<table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr style="background:rgba(0,0,0,.06)"><th style="padding:5px 8px;text-align:left">Nickname</th><th style="padding:5px 8px;text-align:left">→ Coincidencia</th><th style="padding:5px 8px;text-align:right">Horas del archivo</th></tr></thead><tbody>'+_lineas+'</tbody></table>'
+      +'<div style="margin-top:8px;display:flex;gap:20px;font-size:11px"><span style="color:var(--success)">✅ Con coincidencia: <strong>'+_nm+'</strong></span><span style="color:'+(_sm?'var(--danger)':'var(--muted)')+'">⚠ Sin coincidencia: <strong>'+_sm+'</strong></span></div>';
+    if (_pv) _pv.innerHTML=_h;
+    var _mc=document.getElementById('hel-csv-match-count');
+    if (_mc) _mc.textContent=_helCSVMods.length?(_nm+'/'+_rowsAll.length+' modelos con coincidencia'):'⏳ Cargando modelos...';
+    return;
+  }
   var colM=document.getElementById('hel-csv-col-mod').value;
   var colF=document.getElementById('hel-csv-col-fec').value;
   var colH=document.getElementById('hel-csv-col-hrs').value;
@@ -154206,6 +154277,9 @@ function helCSVImportar() {
     console.log('[HEL-CSV] Columna "All"/"Total" detectada → modo sin-fecha activado');
   }
 
+  var _dly=window._helCSVDaily||null;
+  if (_dly) { colM=_dly.nick; colH=_dly.tipo; sinFecha=true; }
+  if (_dly && !/streamate/i.test(plat||'')) { toast('Este archivo es de Streamate: en el paso 1 elige la plataforma Streamate','error'); return; }
   if (!colM||!colH){ toast('Selecciona las columnas de modelo y horas','error'); return; }
   if (!sinFecha && !colF){ toast('Selecciona la columna de fecha o elige "Sin columna"','error'); return; }
   if (!plat){ toast('Selecciona la plataforma','error'); return; }
@@ -154242,13 +154316,30 @@ function helCSVImportar() {
 
   var filas=[],noMatch=[],sinId=[];
   /* Captura de valores brutos para diagnóstico visible en UI */
-  var _rawMuestra=_helCSVRows.slice(0,8).map(function(r){
+  var _rawMuestra=(_dly?[]:_helCSVRows.slice(0,8)).map(function(r){
     var _rn=(r[colM]||'').trim();
     var _rv=(r[colH]||'');
     return {nom:_rn, raw:_rv, parsed:helCSVNormHoras(_rv)};
   });
   console.log('[HEL-CSV DIAG] colM="'+colM+'" colH="'+colH+'" colF="'+colF+'" sinFecha='+sinFecha+' _esMinutos='+_esMinutos);
   console.log('[HEL-CSV DIAG] Primeras filas (nom|raw_horas|parsed):',_rawMuestra.map(function(d){return '"'+d.nom+'"|"'+d.raw+'"|'+d.parsed.toFixed(3);}));
+  if (_dly) {
+    /* Formato semanal de Streamate: solo filas "All"; cada columna de día es un registro (minutos → horas) */
+    var _dDesde=_dly.desdeSel||_dly.desde, _dHasta=_dly.hastaSel||_dly.hasta;
+    _helCSVRows.forEach(function(row){
+      if (String(row[_dly.tipo]||'').trim().toLowerCase()!=='all') return;
+      var nomD=(row[_dly.nick]||'').trim();
+      var matD=helCSVMatchMod(nomD);
+      if (!matD){ if(nomD) noMatch.push(nomD); return; }
+      if (!matD.id){ sinId.push(nomD); return; }
+      _dly.days.forEach(function(d){
+        if (d.fecha<_dDesde || d.fecha>_dHasta) return;
+        var mins=Math.round(helCSVNormHoras(row[d.col]||'0'));
+        if (!(mins>0)) return;
+        filas.push({ modelo_id: matD.id, fecha: d.fecha, plataforma: plat, horas: Math.floor(mins/60), minutos: mins%60, fuente: 'csv_import' });
+      });
+    });
+  } else
   _helCSVRows.forEach(function(row) {
     var nom=(row[colM]||'').trim();
     /* Fecha: para CSVs pivot (Streamate), la fecha viene del NOMBRE de la columna,
@@ -154394,10 +154485,14 @@ function helCSVImportar() {
     /* ── Diagnóstico de valores brutos — siempre visible para verificar el parsing ── */
     var _todosEnCero = filas.length>0 && filas.every(function(f){return f.horas===0 && f.minutos===0;});
     html+='<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:8px">';
-    var _fechaMostrar=sinFecha?fechaFallback:(_fechaDeColNombre||colF||fechaFallback);
+    var _fechaMostrar=_dly?((_dly.desdeSel||_dly.desde)+' al '+(_dly.hastaSel||_dly.hasta)):(sinFecha?fechaFallback:(_fechaDeColNombre||colF||fechaFallback));
     html+='<div style="font-size:11px;margin-bottom:4px">📅 Fecha utilizada: <strong style="color:'+(_fechaMostrar>='2020-01-01'?'var(--success)':'var(--danger)')+'">'+_fechaMostrar+'</strong>'
       +(_fechaDeColNombre?' <span style="color:var(--muted)">(nombre de columna)</span>':sinFecha?' <span style="color:var(--muted)">(período de consulta)</span>':'')
       +'</div>';
+    if (_dly) {
+      var _modsU={}; filas.forEach(function(f){ _modsU[f.modelo_id]=1; });
+      html+='<div style="font-size:11px;margin-bottom:4px">📊 Formato semanal de Streamate: <strong>'+filas.length+'</strong> registros (modelo y día) de <strong>'+Object.keys(_modsU).length+'</strong> modelos, solo filas "All".</div>';
+    } else {
     html+='<div style="font-size:11px;margin-bottom:4px">📊 Valores brutos leídos de la columna <strong>"'+colH+'"</strong>:</div>';
     html+='<div style="font-size:10px;font-family:monospace;background:var(--card);border-radius:6px;padding:8px;max-height:90px;overflow-y:auto">';
     _rawMuestra.forEach(function(d){
@@ -154405,6 +154500,7 @@ function helCSVImportar() {
       html+='<div><span style="color:var(--muted)">'+d.nom+'</span> → <strong>"'+d.raw+'"</strong> → <span style="color:'+color+'">'+d.parsed.toFixed(2)+' h</span></div>';
     });
     html+='</div>';
+    }
     if(_todosEnCero){
       html+='<div style="margin-top:6px;font-size:11px;color:var(--danger);font-weight:600">⚠ Todos los registros quedaron con 0 horas.</div>';
       html+='<div style="font-size:11px;color:var(--muted)">El valor bruto de arriba muestra el formato exacto del CSV. Si ves "00:00:00", "0" o vacío, el CSV no tiene horas para este período. Si ves otro formato (ej. segundos, minutos), comunícalo para ajustar el parser.</div>';

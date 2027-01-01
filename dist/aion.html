@@ -17505,7 +17505,7 @@ function _efacRdNormalizar(raw) {
   trasl.forEach(function (t) { trasPorId[String(t.modelo_id)] = true; });
   if (trasl.length) mods.forEach(function (m) { var k = nn(m.nombreAgencia || m.nombre); if (k) cntNom[k] = (cntNom[k] || 0) + 1; });
   var empKey = function (x) { return String(x || '').toLowerCase().indexOf('fornax') !== -1 ? 'fornax' : 'ge'; };
-  var fnxName = estById['mt8elsuqllk'] || 'Fornax Studios Medellin';
+  var fnxName = estById['mt8elsuqllk'] || 'Fornax Studios';
   var geName = estById['jd-independientes'] || 'Independientes';
   var dedup = {};
   raw.forEach(function (r) {
@@ -108212,8 +108212,8 @@ function rdBuildModelMap() {
   // Esto preserva compatibilidad con datos importados antes de la BD.
   var _rdStudioAlias = {
     'Fabio Robledo'  : 'Grupo J&D - Independiente',
-    'Fornax Studios' : 'Fornax Studios Medellin',
-    'Fornax'         : 'Fornax Studios Medellin'
+    'Fornax Studios Medellin' : 'Fornax Studios',
+    'Fornax'         : 'Fornax Studios'
   };
   if (fab_ALIADOS) {
     Object.keys(fab_ALIADOS).forEach(function(k) {
@@ -108262,10 +108262,10 @@ function rdBuildModelMap() {
      Combina: (1) pares hardcodeados permanentes, (2) renombres dinámicos
      registrados en localStorage por saveEstudio() al editar un estudio.    */
   var _stFusion = {
-    'Fornax Studios'          : 'Fornax Studios Medellin',
-    'Fornax'                  : 'Fornax Studios Medellin',
-    'fornax studios'          : 'Fornax Studios Medellin',
-    'fornax'                  : 'Fornax Studios Medellin',
+    'Fornax Studios Medellin' : 'Fornax Studios',
+    'Fornax'                  : 'Fornax Studios',
+    'fornax studios medellin' : 'Fornax Studios',
+    'fornax'                  : 'Fornax Studios',
     'Gold Online'             : 'Gold Online Medellin',
     'gold online'             : 'Gold Online Medellin'
   };
@@ -108293,8 +108293,8 @@ function _fabNormalizarAliases() {
   if (!fab_ALIADOS || typeof fab_ALIADOS !== 'object') return;
   var _alias = {
     'Fabio Robledo'  : 'Grupo J&D - Independiente',
-    'Fornax Studios' : 'Fornax Studios Medellin',
-    'Fornax'         : 'Fornax Studios Medellin'
+    'Fornax Studios Medellin' : 'Fornax Studios',
+    'Fornax'         : 'Fornax Studios'
   };
   Object.keys(_alias).forEach(function(viejo) {
     if (!fab_ALIADOS[viejo]) return;
@@ -108463,8 +108463,9 @@ function rdTab(t) {
 // ── Unificación de nombres de estudio en fab_registros_diarios ─────────────
 // Variantes conocidas → nombre oficial usado por Ensayo / Base de Datos de Estudios
 var _FAB_ESTUDIO_CANON = {
-  'fornax studios'                : 'Fornax Studios Medellin',
-  'fornax'                        : 'Fornax Studios Medellin',
+  'fornax studios'                : 'Fornax Studios',
+  'fornax studios medellin'       : 'Fornax Studios',
+  'fornax'                        : 'Fornax Studios',
   'grupo j&d - independiente'     : 'Grupo J&D — Independientes',
   'grupo j&d - independientes'    : 'Grupo J&D — Independientes',
   'grupo j&d — independiente'     : 'Grupo J&D — Independientes',
@@ -108483,8 +108484,8 @@ function rdEstSubtabsRefrescar() {
   if (!bar || !sel) return;
   var v = '';
   try { v = _fabCanonEstudio(sel.value || ''); } catch (_) { v = String(sel.value || ''); }
-  bar.style.display = (v === 'Fornax Studios Medellin') ? 'block' : 'none';
-  if (v !== 'Fornax Studios Medellin' && window._efacEmb) { try { efacEmbedCerrar(); } catch (_) {} }
+  bar.style.display = (v === 'Fornax Studios') ? 'block' : 'none';
+  if (v !== 'Fornax Studios' && window._efacEmb) { try { efacEmbedCerrar(); } catch (_) {} }
 }
 /* Dashboard / Cómo Vamos dentro de la misma pantalla: la vista del perfil del monitor se inserta aquí (sin cambiar de página ni de encabezado) */
 function efacEmbedMarcar(segSel, tab) {
@@ -108735,7 +108736,7 @@ function rdEstInit() {
   if (!sel.value && listaNom.length) {
     var pref = window._rdEstLastStudio;
     if (!pref || (!nombres[pref] && pref !== '__todos__')) {
-      pref = listaNom.filter(function(n){ return n.toLowerCase().indexOf('fornax studios medell') === 0; })[0]
+      pref = listaNom.filter(function(n){ return n.toLowerCase() === 'fornax studios' || n.toLowerCase().indexOf('fornax studios medell') === 0; })[0]
           || listaNom.filter(function(n){ return n.toLowerCase().indexOf('fornax') >= 0; })[0]
           || listaNom[0];
     }
@@ -109861,7 +109862,7 @@ function _estPerfilNombreFornax() {
     var n = e && (e.nombreAgencia || e.nombre);
     if (n) return String(n).trim();
   } catch (_) {}
-  return 'Fornax Studios Medellin';
+  return 'Fornax Studios';
 }
 
 function _estPerfilFechasDefault(cb) {
@@ -109984,7 +109985,7 @@ function _p360Est1() {
     });
     /* Fornax Studios: además de Facturación, ofrecer Dashboard y Cómo Vamos (mismas vistas del perfil del monitor) */
     var _esFnx = (id === 'mt8elsuqllk');
-    try { if (!_esFnx) _esFnx = (_fabCanonEstudio(String(rec.nombreAgencia || rec.nombre || '')) === 'Fornax Studios Medellin'); } catch (_) {}
+    try { if (!_esFnx) _esFnx = (_fabCanonEstudio(String(rec.nombreAgencia || rec.nombre || '')) === 'Fornax Studios'); } catch (_) {}
     if (_esFnx) _p360EstVistas(id);
   } else {
     estPerfilMontar('p360-est1-host', 'M:' + id, function() {
@@ -113821,8 +113822,8 @@ function rd2BuildModelMap() {
   // ── FUENTE SECUNDARIA: fab_ALIADOS (estudios aliados — histórico Cómo Vamos) ──
   var _rd2StudioAlias = {
     'Fabio Robledo'  : 'Grupo J&D - Independiente',
-    'Fornax Studios' : 'Fornax Studios Medellin',
-    'Fornax'         : 'Fornax Studios Medellin'
+    'Fornax Studios Medellin' : 'Fornax Studios',
+    'Fornax'         : 'Fornax Studios'
   };
   try {
     var _aliados = (typeof fab_ALIADOS !== 'undefined') ? fab_ALIADOS : {};
@@ -113904,8 +113905,8 @@ function rd2BuildModelMap() {
 
   /* ── Fusionar tarjetas duplicadas por renombre de estudio ── */
   var _stFusion2 = {
-    'Fornax Studios' : 'Fornax Studios Medellin',
-    'Fornax'         : 'Fornax Studios Medellin',
+    'Fornax Studios Medellin' : 'Fornax Studios',
+    'Fornax'         : 'Fornax Studios',
     'Gold Online'    : 'Gold Online Medellin',
     'gold online'    : 'Gold Online Medellin'
   };
@@ -114990,7 +114991,7 @@ function ensayoGuardarDia(opts) {
   // ── Registros por modelo individual ──
   document.querySelectorAll('#ensayo-form-area input[type="number"][id^="ensayoinp_"]').forEach(function(el) {
     var val = parseFloat(el.value) || 0;
-    if (!val) { if (_manual && _carg && _carg.inputs[el.id]) _borrar.push(_carg.inputs[el.id]); return; }
+    if (!val) { if (_manual && _carg && _carg.inputs[el.id]) _carg.inputs[el.id].forEach(function(_x) { _x._iid = el.id; _borrar.push(_x); }); return; }
     var mod  = el.dataset.mod;
     var est  = el.dataset.est;
     var plat = el.dataset.plat;
@@ -115009,7 +115010,7 @@ function ensayoGuardarDia(opts) {
     rows.push({
       fecha: fecha,
       modelo_nombre: mod,
-      estudio_nombre: est,
+      estudio_nombre: (function(){ try { return _fabCanonEstudio(est); } catch (_ce) { return est; } })(),
       plataforma: plat,
       valor: isStr ? Math.round(val / 0.05) : val,
       valor_usd: usdCalc,
@@ -115020,7 +115021,7 @@ function ensayoGuardarDia(opts) {
   // ── Registros globales por estudio (mod = __global__) ──
   document.querySelectorAll('#ensayo-form-area input[type="number"][id^="ensayoglb_"]').forEach(function(el) {
     var val = parseFloat(el.value) || 0;
-    if (!val) { if (_manual && _carg && _carg.inputs[el.id]) _borrar.push(_carg.inputs[el.id]); return; }
+    if (!val) { if (_manual && _carg && _carg.inputs[el.id]) _carg.inputs[el.id].forEach(function(_x) { _x._iid = el.id; _borrar.push(_x); }); return; }
     var est  = el.dataset.est;
     var plat = el.dataset.plat;
     if (!est || !plat) return;
@@ -115036,7 +115037,7 @@ function ensayoGuardarDia(opts) {
     rows.push({
       fecha: fecha,
       modelo_nombre: '__global__',
-      estudio_nombre: est,
+      estudio_nombre: (function(){ try { return _fabCanonEstudio(est); } catch (_ce2) { return est; } })(),
       plataforma: plat,
       valor: isStr ? Math.round(val / 0.05) : val,
       valor_usd: usdCalc,
@@ -115072,7 +115073,7 @@ function ensayoGuardarDia(opts) {
             var chk2 = await fl(_supaDb.from('fab_registros_diarios').select('valor,valor_usd'));
             resto = ((chk2 && chk2.data) || []).filter(function(r) { return (Number(r.valor) || 0) || (Number(r.valor_usd) || 0); });
           }
-          if (resto.length) _fallo++; else { _borradas++; if (_carg) { Object.keys(_carg.inputs).forEach(function(k) { if (_carg.inputs[k] === b) delete _carg.inputs[k]; }); } }
+          if (resto.length) _fallo++; else { _borradas++; if (_carg && _carg.inputs[b._iid]) { var _ar = _carg.inputs[b._iid], _ix = _ar.indexOf(b); if (_ix >= 0) _ar.splice(_ix, 1); if (!_ar.length) delete _carg.inputs[b._iid]; } }
         } catch (_eb) { _fallo++; console.warn('[ensayoGuardarDia] borrar cifra', b, _eb); }
       }
       try { _efacRdCache = {}; _efacRdPend = {}; _efacLegCache = {}; } catch (_c) {}
@@ -115147,9 +115148,13 @@ async function ensayoCargarDesdeBD(fecha) {
       }
       if (!inp) return;
 
+      var _nzRow = !!((Number(row.valor) || 0) || (Number(row.valor_usd) || 0));
+      /* Si otra fila del mismo modelo/plataforma (estudio escrito distinto) ya puso una cifra en esta casilla, una fila en 0 no la pisa */
+      if (!_nzRow && window._ensayoCarg.inputs[inp.id]) return;
       inp.value = inputVal || 0;
       _camposLlenos++;
-      if ((Number(row.valor) || 0) || (Number(row.valor_usd) || 0)) { try { window._ensayoCarg.inputs[inp.id] = { mod: row.modelo_nombre, est: row.estudio_nombre, plat: row.plataforma, horas: Number(row.horas) || 0 }; } catch (_tk) {} }
+      /* Se recuerdan TODAS las filas con cifra que alimentan esta casilla, para poder retirarlas juntas si la persona la deja vacía */
+      if (_nzRow) { try { (window._ensayoCarg.inputs[inp.id] = window._ensayoCarg.inputs[inp.id] || []).push({ mod: row.modelo_nombre, est: row.estudio_nombre, plat: row.plataforma, horas: Number(row.horas) || 0 }); } catch (_tk) {} }
       var _realMK = inp.dataset.modkey || modKey;
       _mkAct[_realMK] = true;
 
@@ -115184,9 +115189,11 @@ async function ensayoCargarDesdeBD(fecha) {
       var estKey = encodeURIComponent(est).replace(/%/g, '_');
       var glbInp = document.getElementById('ensayoglb_' + estKey + '_' + plat);
       if (!glbInp) return;
+      var _nzG = !!((Number(row.valor) || 0) || (Number(row.valor_usd) || 0));
+      if (!_nzG && window._ensayoCarg.inputs[glbInp.id]) return;
       glbInp.value = inputVal || 0;
       _camposLlenos++;
-      if ((Number(row.valor) || 0) || (Number(row.valor_usd) || 0)) { try { window._ensayoCarg.inputs[glbInp.id] = { mod: row.modelo_nombre, est: row.estudio_nombre, plat: row.plataforma, horas: Number(row.horas) || 0 }; } catch (_tk2) {} }
+      if (_nzG) { try { (window._ensayoCarg.inputs[glbInp.id] = window._ensayoCarg.inputs[glbInp.id] || []).push({ mod: row.modelo_nombre, est: row.estudio_nombre, plat: row.plataforma, horas: Number(row.horas) || 0 }); } catch (_tk2) {} }
       try { ensayoActualizarGlobal(estKey); } catch(e) {}
     });
 
@@ -115842,8 +115849,8 @@ function _hisRenderRows(allRows) {
         var _rdFabA = (typeof fab_ALIADOS !== 'undefined') ? fab_ALIADOS : {};
         var _rdStAliasH = {
           'Fabio Robledo'  : 'Grupo J&D - Independiente',
-          'Fornax Studios' : 'Fornax Studios Medellin',
-          'Fornax'         : 'Fornax Studios Medellin'
+          'Fornax Studios Medellin' : 'Fornax Studios',
+          'Fornax'         : 'Fornax Studios'
         };
         Object.keys(_rdFabA).forEach(function(k) {
           var entry  = _rdFabA[k];
@@ -129483,7 +129490,7 @@ async function _pxEst(ent, body){
     if(ent.tipo==='estudio') return { estudio: nom, etiqueta: '🏢 '+nom, nombreArchivo: nom };
     var esF = String(row.estudio_id||'')==='mt8elsuqllk' || /fornax/i.test(String(ent.dx.empresa || row.empresa || ''));
     var estNom = 'Grupo J&D — Independientes';
-    if(esF){ try{ estNom = _estPerfilNombreFornax(); }catch(_){ estNom = 'Fornax Studios Medellin'; } }
+    if(esF){ try{ estNom = _estPerfilNombreFornax(); }catch(_){ estNom = 'Fornax Studios'; } }
     else if(row.estudio_id){
       try{ var rs = await db.from('estudios').select('nombre').eq('id', String(row.estudio_id)).maybeSingle(); if(rs && rs.data && rs.data.nombre) estNom = rs.data.nombre; }catch(_){}
     }

@@ -110051,7 +110051,7 @@ function _rdiaPayload(cx, meta, hist) {
     tipo: cx.esGlobal ? 'grupo_global' : (cx.esEstudio ? 'estudio' : 'modelo'), nombre: cx.nombreLimpio, alcance: cx.esGlobal ? (cx.scope && cx.scope.etiqueta) || cx.nombreLimpio : undefined, fecha_generacion: _rdiaHoy(),
     periodo: { desde: desdeP, hasta: hastaP, dias_del_rango: rango, dias_con_facturacion: nDias, dias_sin_facturacion: rango - nDias, total_creditos: Math.round(cx.totCr), promedio_por_dia_facturado: Math.round(cx.totCr / nDias),
       horas_totales: Math.round(cx.totH * 10) / 10, creditos_por_hora: cx.totH > 0 ? Math.round(cx.totCr / cx.totH) : null, mejor_dia: best ? { fecha: best.fecha, creditos: Math.round(best.cr) } : null, dia_mas_bajo_con_facturacion: worst ? { fecha: worst.fecha, creditos: Math.round(worst.cr) } : null,
-      por_plataforma: pl, detalle_diario: cx.days.map(function (d) { var o = { f: d.fecha, cr: Math.round(d.cr), h: Math.round(d.h * 10) / 10 }; Object.keys(d.p).forEach(function (k) { if (d.p[k]) o[k] = Math.round(d.p[k]); }); return o; }) },
+      por_plataforma: pl, detalle_diario: cx.days.map(function (d, ix) { var o = { f: d.fecha, cr: Math.round(d.cr), h: Math.round(d.h * 10) / 10 }; if (ix > 0 && cx.days[ix - 1].cr > 0) o.var_pct_vs_dia_anterior = Math.round((d.cr / cx.days[ix - 1].cr - 1) * 1000) / 10; Object.keys(d.p).forEach(function (k) { if (d.p[k]) o[k] = Math.round(d.p[k]); }); return o; }) },
     quincena_de_referencia: { id: qAct.id, desde: qAct.desde, hasta: qAct.hasta }
   };
   var crQ = 0;
@@ -110065,7 +110065,7 @@ function _rdiaPayload(cx, meta, hist) {
     if (meta.solicitudes.length) P.modelo.solicitudes_de_horario_recientes = meta.solicitudes;
     P.reto_estrella_quincena_de_referencia = _rdiaRe(inf.re, qAct, crQ) || 'Sin Reto Estrella asignado en la ficha';
   } else {
-    var filas = [], cumplen = 0, conRe = 0;
+    var filas = [], cumplen = 0, conRe = 0, nAct = 0, nInact = 0, nActConFact = 0, retoDet = [];
     if (hist) {
       var dd = hist.data, gq = hist.qAct;
       Object.keys(dd.matrix || {}).forEach(function (n) {
@@ -110073,18 +110073,29 @@ function _rdiaPayload(cx, meta, hist) {
         var inf2 = _rdiaModInfo(n), mt = dd.matrix[n] || {}, cq = 0, ct = 0;
         Object.keys(mt).forEach(function (f) { ct += mt[f] || 0; if (f >= gq.desde && f <= gq.hasta) cq += mt[f] || 0; });
         var re2 = _rdiaRe(inf2.re, gq, cq);
-        if (re2) { conRe++; if (re2.cumplio) cumplen++; }
+        var esAct = (inf2.estado === 'Activa');
+        if (esAct) nAct++; else if (inf2.estado === 'Inactiva') nInact++;
+        if (re2 && esAct) { conRe++; if (re2.cumplio) cumplen++; }
         var pdias = 0, pcr = 0;
         var mp = dd.matrix[n] || {}; Object.keys(mp).forEach(function (f) { if (f >= desdeP && f <= hastaP) { pcr += mp[f] || 0; pdias++; } });
-        filas.push({ modelo: n, monitor: inf2.monitor || null, reto_estrella: inf2.re || 0, creditos_periodo: Math.round(pcr), dias_periodo: pdias, creditos_quincena_ref: Math.round(cq), pct_re_quincena_ref: re2 ? Math.round(re2.pct * 10) / 10 : null });
+        if (esAct && pcr > 0) nActConFact++;
+        var cqR = Math.round(cq), faltaR = re2 ? Math.max(0, Math.round(inf2.re) - cqR) : null, reqR = (re2 && re2.dias_restantes > 0) ? Math.ceil(faltaR / re2.dias_restantes) : 0;
+        filas.push({ modelo: n, estado: inf2.estado || null, monitor: inf2.monitor || null, reto_estrella: inf2.re || 0, creditos_periodo: Math.round(pcr), dias_periodo: pdias, creditos_quincena_ref: cqR, pct_re_quincena_ref: re2 ? Math.round(re2.pct * 10) / 10 : null, faltan_para_reto: faltaR, dias_restantes_quincena: re2 ? re2.dias_restantes : null, requerido_por_dia: re2 ? reqR : null });
+        if (re2 && (esAct || cqR > 0 || pcr > 0)) retoDet.push({ modelo: n, estado: inf2.estado || null, monitor: inf2.monitor || null, reto_estrella: inf2.re, creditos_quincena_ref: cqR, pct_del_reto: Math.round(re2.pct * 10) / 10, faltan: faltaR, dias_restantes: re2.dias_restantes, requerido_por_dia: reqR, cumplio: re2.cumplio });
       });
       filas = filas.filter(function (f) { return f.creditos_periodo || f.creditos_quincena_ref; }).sort(function (a, b) { return b.creditos_periodo - a.creditos_periodo; });
     }
-    P.estudio = { modelos_con_facturacion: filas.length, modelos_con_reto_asignado: conRe, modelos_que_cumplen_reto_quincena_ref: cumplen, modelos: filas.slice(0, 45) };
+    retoDet.sort(function (a, b) { return b.pct_del_reto - a.pct_del_reto; });
+    P.estudio = { nota: 'Las modelos inactivas NO se cuentan como modelos activas, ni como ausentes, ni como modelos con reto. Todas las cantidades de este bloque ya vienen calculadas: no las recalcules.',
+      modelos_activas: nAct, modelos_activas_con_facturacion_en_el_periodo: nActConFact, modelos_activas_sin_facturacion_en_el_periodo: Math.max(0, nAct - nActConFact), modelos_inactivas_no_incluidas: nInact,
+      modelos_con_facturacion: filas.length, modelos_activas_con_reto_asignado: conRe, modelos_activas_con_reto_que_cumplen_quincena_ref: cumplen,
+      reto_estrella_detalle: retoDet.slice(0, 60), modelos: filas.slice(0, 45) };
     P._filasEstudio = filas;
   }
   if (cx.esGlobal && cx.porEstudio && cx.porEstudio.length) {
     var totG = cx.porEstudio.reduce(function (a, g) { return a + (g.creditos || 0); }, 0);
+    var _peOrd = cx.porEstudio.slice().sort(function (a, b) { return b.creditos - a.creditos; });
+    if (_peOrd.length > 1 && totG > 0) { var _c0 = _peOrd[0].creditos || 0; P.concentracion_entre_estudios = { primer_estudio: _peOrd[0].nombre, creditos_primer_estudio: Math.round(_c0), pct_primer_estudio: Math.round(_c0 / totG * 1000) / 10, cantidad_de_los_demas_estudios: _peOrd.length - 1, creditos_de_los_demas_estudios: Math.round(totG - _c0), pct_de_los_demas_estudios: Math.round((totG - _c0) / totG * 1000) / 10 }; }
     P.por_estudio = cx.porEstudio.slice().sort(function (a, b) { return b.creditos - a.creditos; }).map(function (g) { return { estudio: g.nombre, modelos_con_facturacion: g.modelos_con_facturacion, creditos: g.creditos, pct_del_total: totG ? Math.round(g.creditos / totG * 1000) / 10 : 0, horas: g.horas, creditos_por_hora: g.horas > 0 ? Math.round(g.creditos / g.horas) : null }; });
   }
   if (!cx.esEstudio) {
@@ -110115,7 +110126,10 @@ function _rdiaPayload(cx, meta, hist) {
 var _RDIA_SYSTEM = 'Eres el Director de Inteligencia Empresarial y estratega comercial de Fornax Studios y del Grupo Empresarial J&D (estudios webcam). ' +
   'Recibes datos reales del sistema sobre una modelo o un estudio y debes entregar un análisis ejecutivo y un plan de trabajo concreto.\n\n' +
   'REGLAS OBLIGATORIAS:\n' +
-  '- Usa SOLO los datos recibidos. No inventes cifras, horas, gestiones ni hechos. Si falta un dato, dilo.\n' +
+  '- Usa SOLO los datos recibidos. No inventes cifras, horas, gestiones ni hechos. Si falta un dato, dilo con palabras normales o no lo menciones.\n' +
+  '- NOMBRES TÉCNICOS: nunca escribas nombres de campos o variables del paquete de datos (con guion bajo) ni expresiones como paquete de datos, JSON o campos; el informe lo lee la gerencia.\n' +
+  '- MODELOS ACTIVAS: las cantidades de modelos (activas, con facturación, sin facturación, con Reto Estrella, que cumplen) vienen ya calculadas en el bloque estudio y SOLO cuentan modelos activas; las inactivas no se cuentan en ningún total ni como ausentes. Usa esos valores tal cual, no restes ni sumes modelos por tu cuenta. Una modelo activa sin facturación en el período se llama «sin facturación»; no la describas como «sin conexión» ni «ausente», porque el dato disponible es la facturación y no la conexión.\n' +
+  '- RETO ESTRELLA POR MODELO: en reto_estrella_detalle cada modelo trae creditos_quincena_ref, pct_del_reto, faltan, dias_restantes y requerido_por_dia ya calculados. Cita esos valores; no los calcules.\n' +
   '- Distingue hechos (con su evidencia numérica), hipótesis y recomendaciones.\n' +
   '- Todas las cifras de créditos ya están normalizadas a créditos (Streamate y LiveJasmin ya convertidos). Usa formato colombiano: miles con punto y decimales con coma (1.250.000 cr.; 12,5 %).\n' +
   '- El Reto Estrella (RE) es la meta de créditos por quincena (1 al 15 y 16 al fin de mes). NUNCA propongas reducir el Reto Estrella: el objetivo es lograrlo. Cumplir el RE elimina las multas de la quincena. Las multas no son una fuente de ingreso.\n' +
@@ -110128,7 +110142,7 @@ var _RDIA_SYSTEM = 'Eres el Director de Inteligencia Empresarial y estratega com
   '- PERFIL: usa el perfil (antigüedad, nivel, plataformas asignadas, horario base semanal, solicitudes de horario y gestiones del monitor) para que cada recomendación sea específica de esta modelo.\n' +
   '- CAPACITACIONES Y PAGOS: capacitaciones_recientes (reservas y su estado) y pagos_recientes_colillas (netos en COP) son contexto del perfil. Úsalos para identificar formación pendiente, constancia y estabilidad; nunca propongas castigos ni descuentos y no muestres montos individuales de pago en un análisis de estudio o de grupo. Si un dato no viene en el paquete, di que no está disponible.\n' +
   '- ALCANCE GLOBAL (tipo grupo_global): analiza todo el conjunto, compara los estudios entre sí con por_estudio (participación, créditos por hora, concentración), identifica los estudios y modelos que más aportan y los que requieren acompañamiento, y llena comparativo_estudios con una lectura y una acción por estudio.\n' +
-  '- CIFRAS: cita únicamente cifras que aparezcan en los datos recibidos y no hagas cálculos propios salvo porcentajes simples. Las metas nuevas que propongas deben presentarse como metas, nunca como hechos.\n' +
+  '- CIFRAS: cita únicamente cifras que aparezcan literalmente en los datos recibidos. No hagas sumas, restas ni porcentajes propios: usa los valores ya calculados (pct_del_total, pct_del_reto, faltan, requerido_por_dia, var_pct_vs_dia_anterior, concentracion_entre_estudios, modelos_activas_sin_facturacion_en_el_periodo). Si necesitas una cifra que no viene calculada, descríbela con palabras sin dar el número. Las metas nuevas que propongas deben presentarse como metas, nunca como hechos.\n' +
   '- Escribe en español formal empresarial, directo y sin adornos. No uses emojis ni markdown.\n' +
   '- FORMATO ESTRICTO DE LOS TEXTOS: cada valor de texto es una frase o párrafo en prosa normal. NUNCA uses corchetes [ ], llaves { }, marcadores de posición (como [Nombre] o [dato]), listas con guiones, asteriscos, almohadillas ni JSON dentro de un texto. Si un dato no existe, no lo menciones (no dejes huecos ni marcadores). Escribe los nombres de modelos, monitores y estudios exactamente como vienen en los datos.\n' +
   '- VALORES PERMITIDOS: clasificacion = una o dos etiquetas de esta lista: Crecimiento, Estable, Recuperación, Baja conexión, Baja productividad, Desarrollo comercial, Seguimiento especial. nivel = ALTO, MEDIO, BAJO o POSITIVO. prioridad = ALTA, MEDIA o BAJA. probabilidad = ALTA, MEDIA, BAJA o NO APLICA. responsable = Modelo, Monitor o Gerencia. Usa una sola opción, nunca varias separadas por barras.\n' +
@@ -110151,7 +110165,7 @@ var _RDIA_SYSTEM = 'Eres el Director de Inteligencia Empresarial y estratega com
   '"mensaje_final":"2 a 3 frases de cierre"}\n' +
   'Para una MODELO: omite "modelos_prioritarios" y "comparativo_estudios" (déjalos como []), y el plan de trabajo debe llevar la modelo al Reto Estrella de la quincena de referencia (si ya cerró, prepara la siguiente). ' +
   'Para un ESTUDIO: omite "comparativo_estudios" ([]); "reto_estrella" resume cuántas modelos cumplen y cuáles están cerca; "modelos_prioritarios" lista hasta 8 modelos con nombre real tomado de los datos; el plan es a nivel de estudio. ' +
-  'Entre 3 y 6 hallazgos, 3 a 4 ejes de estrategia (máximo 3 acciones cada uno), 6 a 10 acciones en el plan, 2 a 4 metas por plataforma, 3 a 4 riesgos y 4 a 6 indicadores. Tu respuesta completa debe caber en unas 5.000 palabras como máximo.';
+  'Entre 3 y 5 hallazgos, 3 ejes de estrategia (máximo 3 acciones cada uno), 6 a 8 acciones en el plan, 2 a 3 metas por plataforma, 3 a 4 riesgos y 4 a 5 indicadores. Sé conciso: tu respuesta completa debe caber en unas 3.000 palabras como máximo.';
 
 async function _rdiaPost(model, maxTok, user) {
   var key = '', jwt = '';
@@ -110503,7 +110517,8 @@ function _rdiaNodo(cx, meta, hist, P, ia, iaErr, modo) {
     var fs = P._filasEstudio || [];
     if (fs.length) {
       var rr = fs.filter(function (f) { return f.reto_estrella > 0; });
-      h += para('Modelos con Reto Estrella asignado: ' + rr.length + '. Cumplen en la quincena de referencia (' + qAct.lbl + '): ' + rr.filter(function (f) { return f.pct_re_quincena_ref >= 100; }).length + '.');
+      var _pe3 = P.estudio || {};
+      h += para((_pe3.modelos_activas_con_reto_asignado != null ? 'Modelos activas con Reto Estrella asignado: ' + _pe3.modelos_activas_con_reto_asignado + '. ' : '') + 'Con facturación en el período o la quincena de referencia (tabla): ' + rr.length + '. Cumplen en la quincena de referencia (' + qAct.lbl + '): ' + rr.filter(function (f) { return f.pct_re_quincena_ref >= 100; }).length + '.');
       h += tabla(['Modelo', 'Monitor', 'Reto Estrella', 'Créditos quincena', '% del reto'], rr.sort(function (a, b) { return (b.pct_re_quincena_ref || 0) - (a.pct_re_quincena_ref || 0); }).slice(0, 40).map(function (f) {
         var c = f.pct_re_quincena_ref >= 100 ? GREEN : (f.pct_re_quincena_ref >= 70 ? ORANGE : RED);
         return ['<b>' + e(f.modelo) + '</b>', e(f.monitor || '—'), N(f.reto_estrella), N(f.creditos_quincena_ref), '<b style="color:' + c + '">' + _rdiaPct(f.pct_re_quincena_ref) + '</b>'];

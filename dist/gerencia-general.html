@@ -58173,7 +58173,7 @@ async function _mcnc2LoadSeg(){
     var _pMod=mIds.length?fetch(_SUPA_URL+'/rest/v1/modelos?id=in.('+mIdsQ+')&select=id,nombre,datos_extra,reto_estrella',{headers:_CNCE_HDR_G()}).catch(function(){return{ok:false};}):Promise.resolve({ok:false});
     var _pBil=fetch(_SUPA_URL+'/rest/v1/facturacion_diaria?fecha=in.('+diasQ+')&plataforma=in.(Stripchat,Chaturbate,CamSoda,BongaCams)&modelo_id=in.('+mIdsQ+')&select=modelo_id,fecha,creditos',{headers:_CNCE_HDR_G()}).catch(function(){return{ok:false};});
     var _pStr=fetch(_SUPA_URL+'/rest/v1/facturacion_diaria?fecha=in.('+diasQ+')&plataforma=eq.Streamate&modelo_id=in.('+mIdsQ+')&select=modelo_id,fecha,valor_usd',{headers:_CNCE_HDR_G()}).catch(function(){return{ok:false};});
-    var _pHrs=fetch(_SUPA_URL+'/rest/v1/horas_conexion?fecha=in.('+diasQ+')&modelo_id=in.('+mIdsQ+')&select=modelo_id,fecha,horas',{headers:_CNCE_HDR_G()}).catch(function(){return{ok:false};});
+    var _pHrs=fetch(_SUPA_URL+'/rest/v1/horas_conexion?fecha=in.('+diasQ+')&modelo_id=in.('+mIdsQ+')&select=modelo_id,fecha,plataforma,horas,minutos',{headers:_CNCE_HDR_G()}).catch(function(){return{ok:false};});
     var resAll=await Promise.all([_pMod,_pBil,_pStr,_pHrs]);
     /* Mapas */
     var nombreMap={},fotoMap={},reMap={};
@@ -58188,7 +58188,7 @@ async function _mcnc2LoadSeg(){
     try{if(resAll[1].ok)(await resAll[1].json()).forEach(function(r){var k=r.modelo_id+'|'+r.fecha;bilMap[k]=(bilMap[k]||0)+(r.creditos||0);});}catch(e){}
     try{if(resAll[2].ok)(await resAll[2].json()).forEach(function(r){var k=r.modelo_id+'|'+r.fecha;bilMap[k]=(bilMap[k]||0)+Math.round((r.valor_usd||0)/0.05);});}catch(e){}
     var hrsMap={};
-    try{if(resAll[3].ok)(await resAll[3].json()).forEach(function(r){var k=r.modelo_id+'|'+r.fecha;hrsMap[k]=(hrsMap[k]||0)+(r.horas||0);});}catch(e){}
+    try{if(resAll[3].ok)(await resAll[3].json()).forEach(function(r){var k=r.modelo_id+'|'+r.fecha;hrsMap[k]=(hrsMap[k]||0)+helDecFila(r);});}catch(e){}
     /* Calcular resultados */
     var resultsByDay={};
     dias.forEach(function(dia){
@@ -153034,6 +153034,9 @@ function monBdExportarExcel(){
           <option value="sodahours" data-label="CamSoda">CamSoda (CSD)</option>
         </select>
       </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer" title="Además de los modelos que facturaron ese día, incluye fichas activas con credencial que no generaron ingresos. Consume más llamadas a la API (~1 s por modelo).">
+        <input type="checkbox" id="hel-incl-sin-fact"> Incluir activas sin facturación
+      </label>
       <!-- Barra de progreso única -->
       <div id="hel-progress-wrap" style="display:none;flex:1;min-width:200px">
         <div style="font-size:11px;color:var(--muted);margin-bottom:4px" id="hel-prog-lbl">0 / 0</div>
@@ -153407,6 +153410,8 @@ async function helCargarModelos() {
   var fechaEl = document.getElementById('hel-fecha');
   var fecha = fechaEl ? fechaEl.value : '';
   if(!fecha){ toast('Selecciona la fecha','error'); return; }
+  /* p268: opción (apagada por defecto) para incluir fichas ACTIVAS con credencial que no facturaron ese día */
+  var inclSinFact = !!((document.getElementById('hel-incl-sin-fact') || {}).checked);
 
   var plat = platsSel[0];
   var tbody = document.getElementById('hel-tbody');
@@ -153428,7 +153433,7 @@ async function helCargarModelos() {
     if(resFact.error) throw resFact.error;
     var factRows = resFact.data || [];
 
-    if(!factRows.length){
+    if(!factRows.length && !inclSinFact){
       _helResultados = [];
       helRenderTabla('');
       helActualizarTotales();
@@ -153448,7 +153453,7 @@ async function helCargarModelos() {
       if(r.modelo_nombre && r.modelo_nombre.trim()) nombresSet.add(r.modelo_nombre.trim());
     });
 
-    if(!nombresSet.size){
+    if(!nombresSet.size && !inclSinFact){
       toast('Los registros de facturación no tienen nombre de modelo','error');
       return;
     }
@@ -153456,17 +153461,26 @@ async function helCargarModelos() {
     if(tbody) tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--muted)">⏳ Cargando modelos con facturación...</td></tr>';
 
     /* ── 3. Buscar esos modelos en la tabla modelos por nombre ── */
-    var resM = await db
-      .from('modelos')
-      .select('id,nombre,estudio_id,datos_extra')
-      .in('nombre', Array.from(nombresSet))
-      .order('nombre');
+    var resM = nombresSet.size
+      ? await db.from('modelos').select('id,nombre,estudio_id,datos_extra').in('nombre', Array.from(nombresSet)).order('nombre')
+      : { data: [], error: null };
     if(resM.error) throw resM.error;
     var modelos = resM.data || [];
+
+    /* p268: inventario de credenciales de TODAS las fichas (no solo las cargadas en pantalla) + fichas activas sin facturación (opcional) */
+    var inv = null, invError = null;
+    try { inv = await helInventarioCredenciales(db, plat, true); } catch(eInv){ invError = eInv; console.warn('[HEL] inventario de credenciales:', eInv); }
+    var extraSinFact = [];
+    if(inclSinFact && inv){
+      var _yaIds = {};
+      modelos.forEach(function(m){ _yaIds[String(m.id)] = 1; });
+      inv.lista.forEach(function(x){ if(helEsActiva(x.estado) && !_yaIds[String(x.id)]) extraSinFact.push(x); });
+    }
 
     /* ── 2. Obtener nombres de estudios ── */
     var estudioIds = [];
     modelos.forEach(function(m){ if(m.estudio_id && estudioIds.indexOf(m.estudio_id)<0) estudioIds.push(m.estudio_id); });
+    extraSinFact.forEach(function(m){ if(m.estudio_id && estudioIds.indexOf(m.estudio_id)<0) estudioIds.push(m.estudio_id); });
     var estudioNombreMap = {};
     if(estudioIds.length){
       var resEst = await db.from('estudios').select('id,nombre').in('id', estudioIds);
@@ -153493,6 +153507,29 @@ async function helCargarModelos() {
       }
     });
 
+    extraSinFact.forEach(function(x){
+      resultados.push({
+        id: x.id, nombre: x.nombre||'',
+        estudioNombre: estudioNombreMap[x.estudio_id] || '',
+        plat: plat.domain, platLabel: plat.label,
+        username: x.username, fecha: fecha, sinFact: true,
+        horas: null, minutos: 0, totalMin: 0, horas_txt: '—',
+        estado: 'pendiente', error_msg: ''
+      });
+    });
+    resultados.sort(function(a,b){ return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
+
+    /* p267/p268: credencial repetida en más de una ficha (en pantalla Y en todo el inventario) → se marca y no se consulta ni se guarda (no se fusiona ni se borra nada).
+       Si no se pudo leer el inventario, se bloquea todo (no se puede demostrar que no hay duplicados). */
+    helMarcarAmbiguas(resultados);
+    if(inv){ helMarcarAmbiguasInventario(resultados, inv); }
+    else {
+      resultados.forEach(function(r){
+        r.ambigua = true; r.estado = 'error';
+        r.error_msg = 'No se pudo verificar si la credencial está repetida en todo el inventario (' + ((invError && invError.message) || 'error de lectura') + '): vuelve a pulsar "Cargar Modelos"';
+      });
+    }
+    var _nAmb = resultados.filter(function(r){ return r.ambigua; }).length;
     _helResultados = resultados;
     helRenderTabla('');
     helActualizarTotales();
@@ -153508,7 +153545,8 @@ async function helCargarModelos() {
       return;
     }
 
-    toast('✅ '+resultados.length+' modelo'+(resultados.length!==1?'s':'')+' cargados para '+plat.label+' el '+fecha,'success');
+    toast('✅ '+resultados.length+' modelo'+(resultados.length!==1?'s':'')+' cargados para '+plat.label+' el '+fecha+(extraSinFact.length?' (incluye '+extraSinFact.length+' activas sin facturación; la consulta tarda ~1 s por modelo)':''),'success');
+    if(_nAmb) setTimeout(function(){ toast('⚠️ '+_nAmb+' fila(s) con credencial repetida en varias fichas: no se consultan ni se guardan. Pasa el cursor sobre el error para ver cuáles.','warn'); },600);
 
   } catch(e){
     console.error('[HEL] helCargarModelos:',e);
@@ -153543,7 +153581,7 @@ function helRenderTabla(filtro) {
   lista.forEach(function(r,i){
     var horasHtml='';
     if(r.estado==='ok'){
-      horasHtml='<strong style="color:var(--success)">✅ '+helEscHtml(r.horas_txt||'0h 0m')+'</strong>';
+      horasHtml='<strong style="color:var(--success)">✅ '+helEscHtml(r.horas_txt||'0h 0m')+'</strong>'+(r.aviso?' <span title="'+helEscHtml(r.aviso)+'" style="cursor:help;color:#C55A11;font-size:11px;font-weight:600">⚠ Ensayo</span>':'');
     } else if(r.estado==='consultando'){
       horasHtml='<span style="color:var(--info);font-size:11px">⏳ Consultando...</span>';
     } else if(r.estado==='pendiente'){
@@ -153610,13 +153648,264 @@ async function helFetchLive(usernames) {
 }
 
 /* ─── Parsear respuesta de actividad ─── */
-function helParseTotalTime(apiData) {
-  if(!apiData || !apiData.status) return null;
+/* p267 — Horas en Línea: formato canónico en horas_conexion = horas ENTERAS + minutos (0-59), igual que el CSV y lo manual.
+   Total = horas*60 + minutos. helNormHM devuelve null si los datos no son válidos (nunca se convierte un error en 0). */
+function helNormHM(h, m) {
+  var hh = Number(h), mm = Number(m);
+  if(!isFinite(hh) || !isFinite(mm) || hh < 0 || mm < 0) return null;
+  var tot = Math.round(hh*60) + Math.round(mm);
+  return { horas: Math.floor(tot/60), minutos: tot%60, totalMin: tot };
+}
+
+/* Decimal de una fila de horas_conexion SIN contar dos veces los minutos:
+   si la fila está en el formato antiguo (horas decimal que ya incluye los minutos) se usa tal cual. */
+function helDecFila(row) {
+  var h = Number(row && row.horas) || 0, m = Number(row && row.minutos) || 0;
+  if(m > 0 && h !== Math.trunc(h) && Math.abs(h - (Math.trunc(h) + m/60)) < 0.01) return h;
+  return h + m/60;
+}
+
+/* ===== p268 — Horas en Línea: auxiliares de seguridad ===== */
+function helCanonEst(n) {
+  try { return (typeof _fabCanonEstudio === 'function') ? _fabCanonEstudio(n || '') : String(n || ''); } catch(e){ return String(n || ''); }
+}
+/* "Chaturbate (CHB)" y "Chaturbate" son la misma plataforma */
+function helPlatCanon(p) { return String(p || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); }
+function helFmtMin(m) { m = Math.round(Number(m) || 0); return Math.floor(m/60)+'h '+(m%60)+'m'; }
+function helEsActiva(e) { e = String(e || '').toLowerCase(); return e === 'activa' || e === 'activo'; }
+
+/* Horas del día de UNA ficha, en minutos = el MAYOR valor entre plataformas (por plataforma, el mayor valor del día).
+   Es la misma convención de Estadísticas, Asistencia y Ensayo: el modelo puede transmitir en varias plataformas a la vez,
+   y sumarlas duplicaría el tiempo real (no hay intervalos para saber cuánto se traslapa). */
+function helMinDiaFicha(filas) {
+  var pp = {};
+  (filas || []).forEach(function(f){
+    var p = helPlatCanon(f.plataforma) || '_', v = Math.round(helDecFila(f) * 60);
+    if (!(p in pp) || v > pp[p]) pp[p] = v;
+  });
+  var mx = 0;
+  Object.keys(pp).forEach(function(p){ if (pp[p] > mx) mx = pp[p]; });
+  return mx;
+}
+
+/* Total del día por modelo y estudio que se refleja en fab_registros_diarios.horas (mayor valor entre plataformas).
+   Devuelve { 'nombre|fecha|estudio': {nombre,fecha,estudio,minutos,horas,ids,ambiguo} }.
+   ambiguo = más de una ficha con el mismo nombre y estudio (fab_registros_diarios no tiene modelo_id: no se sabe cuál es la oficial). */
+function helTotalesFab(aptos, filasDB) {
+  var filasPorId = {};
+  (filasDB || []).forEach(function(f){
+    var k = String(f.modelo_id) + '|' + String(f.fecha).slice(0,10);
+    (filasPorId[k] = filasPorId[k] || []).push(f);
+  });
+  var out = {};
+  (aptos || []).forEach(function(r){
+    var est = helCanonEst(r.estudioNombre);
+    var g = (r.nombre || '') + '|' + r.fecha + '|' + est;
+    if (!out[g]) out[g] = { nombre: r.nombre, fecha: r.fecha, estudio: est, minutos: 0, horas: 0, ids: [], ambiguo: false };
+    var o = out[g], idS = String(r.id);
+    if (o.ids.indexOf(idS) < 0) {
+      o.ids.push(idS);
+      var m = helMinDiaFicha(filasPorId[idS + '|' + r.fecha]);
+      if (m > o.minutos) o.minutos = m;
+    }
+  });
+  Object.keys(out).forEach(function(k){ var o = out[k]; o.ambiguo = o.ids.length > 1; o.horas = Math.round(o.minutos / 60 * 10000) / 10000; });
+  return out;
+}
+
+/* Destino en fab_registros_diarios. NUNCA se usa fecha+nombre "a ciegas": si no se puede determinar un único estudio, se bloquea. */
+function helResolverDestinoFab(g, filasFab) {
+  var porCanon = {}, n = 0;
+  (filasFab || []).forEach(function(f){
+    if (String(f.fecha).slice(0,10) !== g.fecha || f.modelo_nombre !== g.nombre) return;
+    var raw = f.estudio_nombre || '', c = helCanonEst(raw);
+    if (!porCanon[c]) { porCanon[c] = { raws: [], maxH: 0, filas: 0 }; n++; }
+    var o = porCanon[c];
+    if (o.raws.indexOf(raw) < 0) o.raws.push(raw);
+    o.filas++;
+    var h = Number(f.horas) || 0; if (h > o.maxH) o.maxH = h;
+  });
+  function dest(c, extra){ var o = porCanon[c]; return Object.assign({ ok: true, estudio: c, raws: o.raws.slice(), maxH: o.maxH, filas: o.filas }, extra || {}); }
+  if (g.ambiguo) return { ok: false, motivo: 'hay más de una ficha con el mismo nombre y estudio (no se sabe cuál es la oficial)' };
+  if (g.estudio) {
+    if (porCanon[g.estudio]) return dest(g.estudio);
+    if (n === 0) return { ok: true, estudio: g.estudio, raws: [], maxH: 0, filas: 0 };
+    return { ok: false, motivo: 'Ensayo tiene ese día al modelo bajo otro estudio (' + Object.keys(porCanon).join(' / ') + ') y la ficha dice "' + g.estudio + '"' };
+  }
+  if (n === 1) return dest(Object.keys(porCanon)[0], { inferido: true });
+  if (n === 0) return { ok: false, motivo: 'la ficha no tiene estudio y Ensayo no tiene filas de ese modelo ese día' };
+  return { ok: false, motivo: 'la ficha no tiene estudio y Ensayo tiene ese día al modelo en varios estudios (' + Object.keys(porCanon).join(' / ') + ')' };
+}
+
+/* Lectura paginada/por lotes de horas_conexion (evita URL demasiado larga y el tope de 1.000 filas) */
+async function helLeerHorasDB(db, ids, fechas) {
+  var out = [];
+  for (var i = 0; i < ids.length; i += 100) {
+    var parte = ids.slice(i, i + 100), desde = 0;
+    for (;;) {
+      var q = await db.from('horas_conexion').select('modelo_id,fecha,plataforma,horas,minutos')
+        .in('modelo_id', parte).in('fecha', fechas)
+        .order('modelo_id').order('fecha').order('plataforma').range(desde, desde + 999);
+      if (q.error) throw q.error;
+      var d = q.data || [];
+      out = out.concat(d);
+      if (d.length < 1000) break;
+      desde += 1000;
+    }
+  }
+  return out;
+}
+async function helLeerFab(db, fechas, nombres) {
+  var out = [];
+  for (var i = 0; i < nombres.length; i += 100) {
+    var parte = nombres.slice(i, i + 100), desde = 0;
+    for (;;) {
+      var q = await db.from('fab_registros_diarios').select('fecha,modelo_nombre,estudio_nombre,horas')
+        .in('fecha', fechas).in('modelo_nombre', parte)
+        .order('fecha').order('modelo_nombre').order('estudio_nombre').order('plataforma').range(desde, desde + 999);
+      if (q.error) throw q.error;
+      var d = q.data || [];
+      out = out.concat(d);
+      if (d.length < 1000) break;
+      desde += 1000;
+    }
+  }
+  return out;
+}
+
+/* Protección de lo ya guardado: una consulta parcial, un cero inesperado o una duración MENOR que la ya confirmada
+   NO sobrescribe automáticamente. Las reducciones legítimas requieren conciliación autorizada (no se hacen desde aquí).
+   items = [{ reg:{modelo_id,fecha,plataforma,horas,minutos,...}, ... }]. Lanza error si no puede leer (entonces no se escribe nada). */
+async function helProtegerExistentes(db, items) {
+  var ids = {}, fechas = {};
+  items.forEach(function(it){ ids[it.reg.modelo_id] = 1; fechas[it.reg.fecha] = 1; });
+  var ex = await helLeerHorasDB(db, Object.keys(ids), Object.keys(fechas));
+  var exMin = {};
+  ex.forEach(function(f){
+    var k = String(f.modelo_id) + '|' + String(f.fecha).slice(0,10) + '|' + helPlatCanon(f.plataforma);
+    var v = Math.round(helDecFila(f) * 60);
+    if (!(k in exMin) || v > exMin[k]) exMin[k] = v;
+  });
+  var res = { permitidos: [], bloqueados: [], iguales: [] };
+  items.forEach(function(it){
+    var n = helNormHM(it.reg.horas, it.reg.minutos);
+    var k = String(it.reg.modelo_id) + '|' + it.reg.fecha + '|' + helPlatCanon(it.reg.plataforma);
+    var e = (k in exMin) ? exMin[k] : null;
+    if (e === null || n.totalMin > e) res.permitidos.push(it);
+    else if (n.totalMin < e - 1) res.bloqueados.push({ item: it, existente: e, nuevo: n.totalMin });   /* 1 min de tolerancia por redondeo del formato antiguo */
+    else res.iguales.push(it);
+  });
+  return res;
+}
+
+/* Inventario de credenciales de TODO el directorio de modelos que este usuario puede leer (no solo lo cargado en pantalla).
+   De cada ficha se conserva ÚNICAMENTE el usuario de la plataforma consultada; el resto de datos_extra se descarta. */
+var _helInvCred = {};
+async function helInventarioCredenciales(db, plat, forzar) {
+  var c = _helInvCred[plat.domain];
+  if (c && !forzar && (Date.now() - c.t) < 600000) return c;
+  var porUsuario = {}, lista = [], total = 0, desde = 0, paso = 1000;
+  for (;;) {
+    var q = await db.from('modelos').select('id,nombre,estado,estudio_id,datos_extra').order('id').range(desde, desde + paso - 1);
+    if (q.error) throw q.error;
+    var rows = q.data || [];
+    rows.forEach(function(m){
+      var dx = {};
+      try { dx = typeof m.datos_extra === 'string' ? JSON.parse(m.datos_extra) : (m.datos_extra || {}); } catch(e){}
+      var hu = dx.hel_usernames || {};
+      var u = hu[plat.domain] ? hu[plat.domain] : _helFindCredential(dx, plat.domain);
+      var un = String(u || '').trim();
+      if (!un) return;
+      var ent = { id: m.id, nombre: m.nombre || '', estado: m.estado || '', estudio_id: m.estudio_id || '', username: un };
+      lista.push(ent);
+      var k = un.toLowerCase();
+      (porUsuario[k] = porUsuario[k] || []).push({ id: m.id, nombre: m.nombre || '', estado: m.estado || '' });
+    });
+    total += rows.length;
+    if (rows.length < paso) break;
+    desde += paso;
+    if (desde > 50000) break;
+  }
+  c = { t: Date.now(), porUsuario: porUsuario, lista: lista, total: total };
+  _helInvCred[plat.domain] = c;
+  return c;
+}
+function helMarcarAmbiguasInventario(lista, inv) {
+  var marcadas = 0;
+  (lista || []).forEach(function(r){
+    var u = String(r.username || '').trim().toLowerCase();
+    if (!u) return;
+    var otros = (inv.porUsuario[u] || []).filter(function(x){ return String(x.id) !== String(r.id); });
+    if (!otros.length) return;
+    r.ambigua = true;
+    r.estado = 'error';
+    r.error_msg = 'Credencial repetida en otra(s) ficha(s) del inventario (' + otros.map(function(x){ return (x.nombre || x.id) + (x.estado ? ' · ' + x.estado : ''); }).join(' / ') + '): no se consulta ni se guarda hasta definir la ficha oficial';
+    marcadas++;
+  });
+  return marcadas;
+}
+
+/* Marca como ambiguas las filas cuya credencial (plataforma + usuario) está en más de una ficha: no se consultan ni se guardan.
+   No fusiona ni borra fichas. Devuelve la cantidad de filas marcadas. */
+function helMarcarAmbiguas(lista) {
+  var grupos = {}, marcadas = 0;
+  (lista||[]).forEach(function(r){
+    var u = String(r.username||'').trim().toLowerCase();
+    if(!u) return;
+    var k = (r.plat||'')+'|'+u;
+    (grupos[k] = grupos[k] || []).push(r);
+  });
+  Object.keys(grupos).forEach(function(k){
+    var ids = {}, nombres = [];
+    grupos[k].forEach(function(r){ if(!ids[r.id]){ ids[r.id]=1; nombres.push(r.nombre||String(r.id)); } });
+    if(Object.keys(ids).length > 1){
+      grupos[k].forEach(function(r){
+        r.ambigua = true;
+        r.estado = 'error';
+        r.error_msg = 'Credencial repetida en '+Object.keys(ids).length+' fichas ('+nombres.join(' / ')+'): no se consulta ni se guarda hasta definir la ficha oficial';
+        marcadas++;
+      });
+    }
+  });
+  return marcadas;
+}
+
+/* p269 — Contrato estricto de la respuesta de CBHours (get_activity).
+   Contrato aceptado (inferido del uso actual y de la muestra disponible; CBHours no publica documentación oficial que pueda consultarse desde aquí):
+     { status: true, total_time: { hours: <entero >= 0>, minutes: <entero 0-59> }, ... }
+   - status debe indicar éxito (true, 1, "true", "1", "ok", "success").
+   - total_time debe ser un objeto con AMBOS campos; faltar uno es respuesta incompleta (no se asume 0).
+   - hours y minutes: número entero o texto de solo dígitos ("4xyz", 4.9, -1, NaN, true, null, [] se rechazan).
+   - minutes <= 59 (es el resto de la hora, no otra duración) y el total no puede superar maxMin
+     (por defecto 1.440 = 24 h, consulta de un solo día; el panel por rango pasa su propio máximo).
+   Devuelve {ok:true, horas, minutos, txt, totalMin} o {ok:false, motivo}. Nunca convierte un error en 0 h. */
+function helValidarTotalTime(apiData, maxMin) {
+  var lim = (maxMin > 0) ? maxMin : 1440;
+  if (!apiData || typeof apiData !== 'object' || Array.isArray(apiData)) return { ok: false, motivo: 'respuesta vacía o con formato inesperado' };
+  var st = apiData.status;
+  var stOk = st === true || st === 1 || (typeof st === 'string' && ['true', '1', 'ok', 'success'].indexOf(st.trim().toLowerCase()) >= 0);
+  if (!stOk) return { ok: false, motivo: 'status no indica éxito' };
   var tt = apiData.total_time;
-  if(!tt) return { horas:0, minutos:0, txt:'0h 0m', totalMin:0 };
-  var h = parseInt(tt.hours||0,10);
-  var m = parseInt(tt.minutes||0,10);
-  return { horas:h, minutos:m, txt:h+'h '+m+'m', totalMin:h*60+m };
+  if (!tt || typeof tt !== 'object' || Array.isArray(tt)) return { ok: false, motivo: 'sin total_time' };
+  if (tt.hours === undefined || tt.hours === null) return { ok: false, motivo: 'total_time sin hours (respuesta incompleta)' };
+  if (tt.minutes === undefined || tt.minutes === null) return { ok: false, motivo: 'total_time sin minutes (respuesta incompleta)' };
+  function ent(v) {
+    if (typeof v === 'number') return (isFinite(v) && v >= 0 && Math.floor(v) === v) ? v : null;
+    if (typeof v === 'string' && /^\d{1,6}$/.test(v.trim())) return parseInt(v.trim(), 10);
+    return null;
+  }
+  var h = ent(tt.hours), m = ent(tt.minutes);
+  if (h === null) return { ok: false, motivo: 'hours no es un entero válido' };
+  if (m === null) return { ok: false, motivo: 'minutes no es un entero válido' };
+  if (m > 59) return { ok: false, motivo: 'minutes fuera de rango (0-59)' };
+  var tot = h * 60 + m;
+  if (tot > lim) return { ok: false, motivo: 'duración mayor a la posible (' + helFmtMin(tot) + ' > ' + helFmtMin(lim) + ')' };
+  return { ok: true, horas: h, minutos: m, txt: h + 'h ' + m + 'm', totalMin: tot };
+}
+/* Compatibilidad: devuelve el resultado válido o null */
+function helParseTotalTime(apiData, maxMin) {
+  var v = helValidarTotalTime(apiData, maxMin);
+  return v.ok ? v : null;
 }
 
 /* ─── Sleep helper ─── */
@@ -153641,10 +153930,10 @@ async function helConsultarTodo() {
   if(wrapEl)  wrapEl.style.display='block';
   if(stopEl)  stopEl.style.display='block';
   if(barEl)   barEl.style.width='0%';
-  if(lblEl)   lblEl.textContent='0 / '+_helResultados.filter(function(r){return r.estado!=='sin-credencial';}).length;
+  if(lblEl)   lblEl.textContent='0 / '+_helResultados.filter(function(r){return r.estado!=='sin-credencial'&&!r.ambigua;}).length;
 
   /* Filtrar solo modelos con credencial */
-  var _helAptos = _helResultados.filter(function(r){ return r.estado!=='sin-credencial'; });
+  var _helAptos = _helResultados.filter(function(r){ return r.estado!=='sin-credencial'&&!r.ambigua; });
   if(!_helAptos.length){
     toast('Ningún modelo tiene credencial CBHours configurada','warn');
     _helConsultando=false; if(btn) btn.disabled=false;
@@ -153664,29 +153953,35 @@ async function helConsultarTodo() {
     try {
       var res=await helFetchActivity(r.username.trim(), r.plat, fecha, fecha);
       if(res && res._http403){
-        _helResultados[i].estado='sin-trofeo';
-        _helResultados[i].error_msg='No Trophy Found (HTTP 403)';
+        r.estado='sin-trofeo';
+        r.error_msg='No Trophy Found (HTTP 403)';
       } else if(res && res.status){
-        var parsed=helParseTotalTime(res);
-        if(parsed){
-          _helResultados[i].horas=parsed.horas;
-          _helResultados[i].minutos=parsed.minutos;
-          _helResultados[i].horas_txt=parsed.txt;
-          _helResultados[i].totalMin=parsed.totalMin;
+        var parsed=helValidarTotalTime(res,1440);
+        if(parsed.ok){
+          r.horas=parsed.horas;
+          r.minutos=parsed.minutos;
+          r.horas_txt=parsed.txt;
+          r.totalMin=parsed.totalMin;
+          r.fecha=fecha;
+          r.estado='ok';
+        } else {
+          /* p269: respuesta incompleta o mal formada → NO se guarda (nunca se convierte en 0 h) */
+          r.horas=null; r.minutos=0; r.totalMin=0; r.horas_txt='—';
+          r.estado='error';
+          r.error_msg='Respuesta de CBHours inválida ('+parsed.motivo+'): no se guarda';
         }
-        _helResultados[i].fecha=fecha;
-        _helResultados[i].estado='ok';
       } else {
         var msg=(res&&res.message)||(res&&String(res.error))||'Error desconocido';
         var msgLow=msg.toLowerCase();
         var esSinTrofeo=msgLow.includes('no trophy')||msgLow.includes('trophy');
         var es300=!esSinTrofeo&&(msgLow.includes('300')||msgLow.includes('not found')||msgLow.includes('no data'));
-        _helResultados[i].estado=esSinTrofeo?'sin-trofeo':(es300?'error-300':'error');
-        _helResultados[i].error_msg=msg;
+        r.estado=esSinTrofeo?'sin-trofeo':(es300?'error-300':'error');
+        r.error_msg=msg;
       }
     } catch(e){
-      _helResultados[i].estado='error';
-      _helResultados[i].error_msg=e.message||'Error de red';
+      /* p267: r apunta a la fila correcta aunque la lista tenga filas omitidas (antes se usaba el índice de la lista filtrada) */
+      r.estado='error';
+      r.error_msg=e.message||'Error de red';
     }
     completados++;
     var pct=Math.round(completados/total*100);
@@ -153720,127 +154015,252 @@ function helDetener() {
   if(stopEl) stopEl.style.display='none';
 }
 
+/* ===== p269 — Escritura que NUNCA baja lo ya confirmado, aun con dos procesos a la vez =====
+   Antes: leer → comparar → upsert (merge-duplicates). Entre la lectura y el upsert otro proceso podía guardar un valor mayor y este lo pisaba con uno menor.
+   Ahora cada fila se escribe con sentencias que PostgreSQL evalúa de forma atómica:
+     a) ALTA: POST con resolution=ignore-duplicates → solo crea filas que no existen; jamás modifica una existente.
+     b) SUBIDA: PATCH con filtro "solo si lo guardado es MENOR que lo nuevo" (horas.lt.H OR horas=H y minutos<M).
+        Un UPDATE de PostgreSQL vuelve a evaluar ese filtro sobre la versión más reciente de la fila si otra transacción la cambió
+        mientras esperaba, de modo que un valor menor nunca sustituye a uno mayor ya confirmado.
+   Las filas en formato antiguo (horas decimales) no cumplen el filtro cuando su parte entera es mayor: quedan sin tocar y la verificación lo informa
+   (se corrigen con la corrección histórica autorizada, no desde aquí).
+   c) VERIFICACIÓN: se relee lo persistido; solo cuenta como guardado lo que coincide con lo esperado (o lo supera por otro proceso).
+   Devuelve { ok:[regs exactos], mayor:[regs donde quedó un valor mayor confirmado por otro proceso], fallo:[{reg,motivo}], errores:[texto] }.
+   Lanza error solo si el alta falla completa (entonces no se escribió nada). */
+var HEL_HC_URL = 'https://mqafwoaghwhnvorerjha.supabase.co/rest/v1/horas_conexion';
+function helHdrHC(prefer) {
+  return { 'apikey': 'sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP', 'Authorization': 'Bearer sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP', 'Content-Type': 'application/json', 'Prefer': prefer };
+}
+async function helEscribirHorasProtegido(db, regs) {
+  var out = { ok: [], mayor: [], fallo: [], errores: [] };
+  if (!regs || !regs.length) return out;
+  var r1 = await fetch(HEL_HC_URL + '?on_conflict=modelo_id%2Cfecha%2Cplataforma',
+    { method: 'POST', headers: helHdrHC('resolution=ignore-duplicates,return=minimal'), body: JSON.stringify(regs) });
+  if (!r1.ok) { var t1 = await r1.text(); throw new Error('HTTP ' + r1.status + ': ' + (t1 || '')); }
+  var cola = regs.slice(), errPatch = {};
+  async function trabajador() {
+    while (cola.length) {
+      var g = cola.shift();
+      var kk = g.modelo_id + '|' + g.fecha + '|' + g.plataforma;
+      try {
+        var cond = '(horas.is.null,horas.lt.' + g.horas + ',and(horas.eq.' + g.horas + ',minutos.is.null),and(horas.eq.' + g.horas + ',minutos.lt.' + g.minutos + '))';
+        var url = HEL_HC_URL + '?modelo_id=eq.' + encodeURIComponent(g.modelo_id) + '&fecha=eq.' + encodeURIComponent(g.fecha)
+          + '&plataforma=eq.' + encodeURIComponent(g.plataforma) + '&or=' + encodeURIComponent(cond);
+        var r2 = await fetch(url, { method: 'PATCH', headers: helHdrHC('return=minimal'), body: JSON.stringify({ horas: g.horas, minutos: g.minutos, fuente: g.fuente }) });
+        if (!r2.ok) { var t2 = await r2.text(); errPatch[kk] = 'HTTP ' + r2.status + (t2 ? ': ' + t2 : ''); out.errores.push(g.modelo_id + ' ' + g.fecha + ' ' + g.plataforma + ': ' + errPatch[kk]); }
+      } catch (e) { errPatch[kk] = e.message || String(e); out.errores.push(g.modelo_id + ' ' + g.fecha + ' ' + g.plataforma + ': ' + errPatch[kk]); }
+    }
+  }
+  await Promise.all([trabajador(), trabajador(), trabajador(), trabajador()]);
+  /* Verificación posterior: lo persistido debe coincidir con lo esperado */
+  var ids = {}, fechas = {};
+  regs.forEach(function(g){ ids[g.modelo_id] = 1; fechas[g.fecha] = 1; });
+  var post;
+  try { post = await helLeerHorasDB(db, Object.keys(ids), Object.keys(fechas)); }
+  catch (eV) {
+    regs.forEach(function(g){ out.fallo.push({ reg: g, motivo: 'no se pudo verificar lo guardado (' + (eV.message || eV) + ')' }); });
+    return out;
+  }
+  var idx = {};
+  post.forEach(function(f){ idx[String(f.modelo_id) + '|' + String(f.fecha).slice(0,10) + '|' + f.plataforma] = f; });
+  regs.forEach(function(g){
+    var kk = g.modelo_id + '|' + g.fecha + '|' + g.plataforma, f = idx[kk];
+    if (!f) { out.fallo.push({ reg: g, motivo: 'la fila no existe después de guardar' + (errPatch[kk] ? ' (' + errPatch[kk] + ')' : '') }); return; }
+    var pm = Math.round(helDecFila(f) * 60), em = g.horas * 60 + g.minutos;
+    if (pm === em) out.ok.push(g);
+    else if (pm > em) out.mayor.push(g);
+    else out.fallo.push({ reg: g, motivo: 'quedó ' + helFmtMin(pm) + ' y se esperaba ' + helFmtMin(em) + (errPatch[kk] ? ' (' + errPatch[kk] + ')' : ' (la fila no pudo actualizarse; si está en formato antiguo requiere la corrección histórica autorizada)') });
+  });
+  return out;
+}
+
 /* ─── Guardar horas en Supabase (upsert idempotente: modelo_id + fecha + plataforma) ─── */
+/* Refleja en fab_registros_diarios (Ensayo) el total del día = mayor valor entre plataformas.
+   Solo escribe si el destino es único y el valor no baja lo ya registrado. Todo lo que no pueda hacer queda en I (nunca silencioso). */
+async function helReflejarEnEnsayo(db, rows, I) {
+  var ids = {}, fechas = {}, nombres = {};
+  rows.forEach(function(r){ ids[r.id] = 1; fechas[r.fecha] = 1; if (r.nombre) nombres[r.nombre] = 1; delete r.persistMin; });
+  var post, fab;
+  try { post = await helLeerHorasDB(db, Object.keys(ids), Object.keys(fechas)); }
+  catch(e){ I.lectura = 'no se pudo releer horas_conexion (' + (e.message || e) + ')'; return; }
+  /* p270: valor REALMENTE persistido de cada fila (mayor entre variantes de la misma plataforma). El caché y Ensayo usan este valor, nunca el de la consulta. */
+  var _pm = {};
+  post.forEach(function(f){
+    var k = String(f.modelo_id) + '|' + String(f.fecha).slice(0,10) + '|' + helPlatCanon(f.plataforma), v = Math.round(helDecFila(f) * 60);
+    if (!(k in _pm) || v > _pm[k]) _pm[k] = v;
+  });
+  rows.forEach(function(r){ var k = String(r.id) + '|' + r.fecha + '|' + helPlatCanon(r.platLabel); if (k in _pm) r.persistMin = _pm[k]; });
+  try { fab = await helLeerFab(db, Object.keys(fechas), Object.keys(nombres)); }
+  catch(e){ I.lectura = 'no se pudo leer Ensayo (' + (e.message || e) + ')'; return; }
+  I.fabVerif = I.fabVerif || []; I.fabMayor = I.fabMayor || 0;
+  var grupos = helTotalesFab(rows, post), inserts = [], esperados = [];
+  function avisar(g, txt){ rows.forEach(function(r){ if (r.nombre === g.nombre && r.fecha === g.fecha && helCanonEst(r.estudioNombre) === g.estudio) r.aviso = txt; }); }
+  var claves = Object.keys(grupos);
+  for (var i = 0; i < claves.length; i++) {
+    var g = grupos[claves[i]], dest = helResolverDestinoFab(g, fab);
+    if (!dest.ok) { I.fabOmit.push(g.nombre + ': ' + dest.motivo); avisar(g, 'Ensayo no actualizado: ' + dest.motivo); continue; }
+    if (dest.filas > 0) {
+      var minOld = Math.round(dest.maxH * 60);
+      if (g.minutos < minOld - 1) {
+        var t1 = 'Ensayo ya tiene ' + helFmtMin(minOld) + ' (mayor que ' + helFmtMin(g.minutos) + '): requiere conciliación autorizada';
+        I.fabOmit.push(g.nombre + ': ' + t1); avisar(g, t1); continue;
+      }
+      if (g.minutos > minOld) {
+        try {
+          /* p270: condición atómica en la propia sentencia — solo se actualizan las filas cuyo valor actual es MENOR (o nulo).
+             Si otro proceso subió Ensayo entre la lectura y este UPDATE, PostgreSQL reevalúa la condición y no lo baja. */
+          var u = await db.from('fab_registros_diarios').update({ horas: g.horas })
+            .eq('fecha', g.fecha).eq('modelo_nombre', g.nombre).in('estudio_nombre', dest.raws)
+            .or('horas.is.null,horas.lt.' + g.horas).select('fecha');
+          if (u && u.error) { I.fabFallo.push(g.nombre + ': ' + (u.error.message || u.error)); avisar(g, 'Falló la actualización en Ensayo'); }
+          else { I.fabOk++; esperados.push({ nombre: g.nombre, fecha: g.fecha, raws: dest.raws.slice(), horas: g.horas }); }
+        } catch(eU){ I.fabFallo.push(g.nombre + ': ' + (eU.message || eU)); avisar(g, 'Falló la actualización en Ensayo'); }
+      }
+    }
+    /* Fila de horas para modelos sin facturación: solo si el estudio es conocido (nunca se crea una fila con estudio vacío) */
+    if (dest.estudio) {
+      var estIns = dest.raws.length ? dest.raws[0] : dest.estudio;
+      rows.forEach(function(r){
+        if (r.nombre === g.nombre && r.fecha === g.fecha && helCanonEst(r.estudioNombre) === g.estudio) {
+          inserts.push({ fecha: r.fecha, modelo_nombre: r.nombre, estudio_nombre: estIns, plataforma: r.platLabel, valor: 0, horas: g.horas, fuente: 'horas_conexion' });
+        }
+      });
+      if (!dest.filas) esperados.push({ nombre: g.nombre, fecha: g.fecha, raws: [estIns], horas: g.horas });
+    }
+  }
+  if (inserts.length) {
+    try {
+      var ir = await db.from('fab_registros_diarios').upsert(inserts, { onConflict: 'fecha,modelo_nombre,plataforma,estudio_nombre', ignoreDuplicates: true });
+      if (ir && ir.error) I.insFallo.push(ir.error.message || JSON.stringify(ir.error));
+    } catch(eI){ I.insFallo.push(eI.message || String(eI)); }
+  }
+  /* p269: verificación posterior de Ensayo — se relee y se confirma que quedó al menos lo esperado */
+  if (esperados.length) {
+    var fab2;
+    try { fab2 = await helLeerFab(db, Object.keys(fechas), Object.keys(nombres)); }
+    catch(eF){ I.fabVerif.push('no se pudo releer Ensayo para verificar (' + (eF.message || eF) + ')'); return; }
+    esperados.forEach(function(x){
+      var mx = 0, hay = false;
+      fab2.forEach(function(f){
+        if (String(f.fecha).slice(0,10) === x.fecha && f.modelo_nombre === x.nombre && x.raws.indexOf(f.estudio_nombre || '') >= 0) { hay = true; var h = Number(f.horas) || 0; if (h > mx) mx = h; }
+      });
+      if (hay && mx > x.horas + 0.01) I.fabMayor++;   /* otro proceso dejó un valor mayor confirmado: se conserva (informativo) */
+      if (!hay || mx < x.horas - 0.01) {
+        I.fabVerif.push(x.nombre + ': Ensayo quedó en ' + (hay ? helFmtMin(Math.round(mx * 60)) : 'sin fila') + ' y se esperaba ' + helFmtMin(Math.round(x.horas * 60)));
+        rows.forEach(function(r){ if (r.nombre === x.nombre && r.fecha === x.fecha) r.aviso = 'Ensayo no coincide tras guardar'; });
+      }
+    });
+  }
+}
+
 async function helGuardarHorasSupabase() {
-  var aptos=_helResultados.filter(function(r){ return r.estado==='ok'&&r.horas!==null; });
+  var aptos=_helResultados.filter(function(r){ return r.estado==='ok'&&r.horas!==null&&!r.ambigua&&helNormHM(r.horas,r.minutos); });
   if(!aptos.length){ toast('No hay horas consultadas para guardar','warn'); return; }
   var btn=document.getElementById('hel-btn-guardar');
   if(btn){ btn.disabled=true; btn.textContent='⏳ Guardando...'; }
-
-  var registros=aptos.map(function(r){
-    var totalH=(r.horas||0)+(r.minutos||0)/60;
-    return {
-      modelo_id:  r.id,
-      fecha:      r.fecha,
-      plataforma: r.platLabel,
-      horas:      Math.round(totalH*10000)/10000,
-      minutos:    r.minutos||0,
-      fuente:     r.plat+'_api_bulk'
-    };
-  });
+  var db = window._supaDb;
+  var I = { hc: 0, mayor: 0, iguales: 0, bloqueados: [], verifFallo: [], fabOk: 0, fabMayor: 0, fabOmit: [], fabFallo: [], insFallo: [], fabVerif: [], lectura: null };
 
   try {
-    var resp=await fetch(
-      'https://mqafwoaghwhnvorerjha.supabase.co/rest/v1/horas_conexion?on_conflict=modelo_id%2Cfecha%2Cplataforma',
-      { method:'POST',
-        headers:{
-          'apikey':'sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP',
-          'Authorization':'Bearer sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP',
-          'Content-Type':'application/json',
-          'Prefer':'resolution=merge-duplicates,return=minimal'
-        },
-        body:JSON.stringify(registros)
-      }
-    );
-    if(!resp.ok){ var errTxt=await resp.text(); throw new Error('HTTP '+resp.status+': '+(errTxt||'')); }
-    toast('✅ '+registros.length+' registros de horas guardados en Supabase','success');
+    if(!db) throw new Error('Supabase no disponible');
+    /* Formato canónico = horas ENTERAS + minutos (4 h 48 min → horas 4, minutos 48). */
+    var items = aptos.map(function(r){
+      var n=helNormHM(r.horas,r.minutos);
+      return { r: r, reg: { modelo_id: r.id, fecha: r.fecha, plataforma: r.platLabel, horas: n.horas, minutos: n.minutos, fuente: r.plat+'_api_bulk' } };
+    });
 
-    // ── Actualizar campo horas en fab_registros_diarios (Ensayo) ──
-    if(window._supaDb) {
-      // PASO 1: UPDATE filas existentes (cualquier plataforma/estudio) agrupando por modelo+fecha
-      var _horasByModFecha = {};
-      aptos.forEach(function(r){
-        var totalH = Math.round(((r.horas||0)+(r.minutos||0)/60)*10000)/10000;
-        var key = (r.nombre||'') + '|' + (r.fecha||'');
-        if (!_horasByModFecha[key]) {
-          _horasByModFecha[key] = { nombre: r.nombre, fecha: r.fecha, horas: 0 };
-        }
-        _horasByModFecha[key].horas = Math.round((_horasByModFecha[key].horas + totalH) * 10000) / 10000;
-      });
-      var _horasPromises = Object.values(_horasByModFecha).map(async function(item) {
-        try {
-          await window._supaDb
-            .from('fab_registros_diarios')
-            .update({ horas: item.horas })
-            .eq('fecha', item.fecha)
-            .eq('modelo_nombre', item.nombre);
-        } catch(eH){ console.warn('[HEL-HORAS-ENSAYO] update:', item.nombre, eH); }
-      });
-      await Promise.all(_horasPromises);
+    /* 1) Protección de lo ya guardado (si no se puede leer, no se escribe nada) */
+    var prot;
+    try { prot = await helProtegerExistentes(db, items); }
+    catch(eP){ throw new Error('No se pudo leer lo ya guardado ('+(eP.message||eP)+'): no se guardó nada'); }
+    prot.bloqueados.forEach(function(b){
+      var r=b.item.r;
+      r.estado='error';
+      r.error_msg='Requiere conciliación autorizada: ya hay '+helFmtMin(b.existente)+' guardadas y la consulta trae '+helFmtMin(b.nuevo)+'. No se sobrescribe.';
+      I.bloqueados.push(r.nombre+' ('+r.platLabel+'): guardado '+helFmtMin(b.existente)+' vs consulta '+helFmtMin(b.nuevo));
+    });
+    I.iguales = prot.iguales.length;
 
-      // PASO 2: INSERT filas para modelos sin facturación (si no existe la fila, la crea con valor=0).
-      // ignoreDuplicates=true → si ya existe la fila (hay facturación), NO sobreescribe el valor de billing.
-      var _horasInsert = aptos.map(function(r){
-        var totalH = Math.round(((r.horas||0)+(r.minutos||0)/60)*10000)/10000;
-        return {
-          fecha:          r.fecha,
-          modelo_nombre:  r.nombre,
-          estudio_nombre: _fabCanonEstudio(r.estudioNombre || ''),
-          plataforma:     r.platLabel,
-          valor:          0,
-          horas:          totalH,
-          fuente:         'horas_conexion'
-        };
+    /* 2) Escritura en horas_conexion que nunca baja lo confirmado (alta sin pisar + subida condicionada) + verificación de lo persistido */
+    var verificados = [];
+    if(prot.permitidos.length){
+      var W = await helEscribirHorasProtegido(db, prot.permitidos.map(function(it){ return it.reg; }));
+      var porReg = {};
+      prot.permitidos.forEach(function(it){ porReg[it.reg.modelo_id+'|'+it.reg.fecha+'|'+it.reg.plataforma] = it; });
+      W.ok.concat(W.mayor).forEach(function(g){ var it = porReg[g.modelo_id+'|'+g.fecha+'|'+g.plataforma]; if(it) verificados.push(it); });
+      I.hc = W.ok.length; I.mayor = W.mayor.length;
+      W.fallo.forEach(function(x){
+        var it = porReg[x.reg.modelo_id+'|'+x.reg.fecha+'|'+x.reg.plataforma];
+        if(it){ it.r.estado='error'; it.r.error_msg='No se pudo verificar lo guardado: '+x.motivo; I.verifFallo.push(it.r.nombre+' ('+it.r.platLabel+'): '+x.motivo); }
       });
-      if (_horasInsert.length) {
-        try {
-          var _insR = await window._supaDb
-            .from('fab_registros_diarios')
-            .upsert(_horasInsert, { onConflict: 'fecha,modelo_nombre,plataforma,estudio_nombre', ignoreDuplicates: true });
-          if (_insR && _insR.error) {
-            console.warn('[HEL-HORAS-ENSAYO] upsert-ignore:', _insR.error.message || JSON.stringify(_insR.error));
-          } else {
-            console.log('[HEL-HORAS-ENSAYO] ✅ Filas de horas garantizadas en BD:', _horasInsert.length);
-          }
-        } catch(_iEx) {
-          console.warn('[HEL-HORAS-ENSAYO] upsert-ignore exception:', _iEx);
-        }
-      }
+    }
 
-      // ── Poblar cache en memoria y actualizar celdas HORAS en Ensayo ──
-      // Usamos aptos directamente (tiene nombre + platLabel), sin depender de modelo_id
-      var _hFecha = aptos[0] ? aptos[0].fecha : null;
-      if (_hFecha) {
-        if (!window._ensayoHorasCache) window._ensayoHorasCache = {};
-        window._ensayoHorasCache[_hFecha] = {};
-        aptos.forEach(function(r) {
-          if (!r.nombre) return;
-          var hDec = Math.round(((r.horas||0) + (r.minutos||0)/60) * 10000) / 10000;
-          if (!hDec) return;
-          if (!window._ensayoHorasCache[_hFecha][r.nombre]) window._ensayoHorasCache[_hFecha][r.nombre] = {};
-          window._ensayoHorasCache[_hFecha][r.nombre][r.platLabel] =
-            (window._ensayoHorasCache[_hFecha][r.nombre][r.platLabel] || 0) + hDec;
+    /* 3) Reflejo en Ensayo: solo filas verificadas + filas que ya estaban iguales (así un reintento completa lo que falló antes) */
+    var filasEnsayo = verificados.concat(prot.iguales).map(function(it){ return it.r; });
+    if(filasEnsayo.length){
+      await helReflejarEnEnsayo(db, filasEnsayo, I);
+
+      /* Cache en memoria + celdas HORAS de Ensayo.
+         p269: se actualiza SOLO la plataforma de cada fila guardada; lo ya cargado de otras plataformas (STC, F4F, STM, CSD...) se conserva. */
+      if (!window._ensayoHorasCache) window._ensayoHorasCache = {};
+      var _lote = {}, _fechasTocadas = {};
+      filasEnsayo.forEach(function(r) {
+        if (!r.nombre || !r.fecha) return;
+        if (r.persistMin === undefined) return;   /* p270: sin valor confirmado por lectura posterior, no se toca el caché */
+        var hDec = Math.round(r.persistMin / 60 * 10000) / 10000;
+        if (!hDec) return;
+        var kf = r.fecha;
+        _fechasTocadas[kf] = 1;
+        if (!_lote[kf]) _lote[kf] = {};
+        if (!_lote[kf][r.nombre]) _lote[kf][r.nombre] = {};
+        if (!(_lote[kf][r.nombre][r.platLabel] > hDec)) _lote[kf][r.nombre][r.platLabel] = hDec;   /* mismo modelo y plataforma en dos fichas: el mayor, no la suma */
+      });
+      Object.keys(_lote).forEach(function(kf){
+        if (!window._ensayoHorasCache[kf]) window._ensayoHorasCache[kf] = {};
+        Object.keys(_lote[kf]).forEach(function(nom){
+          if (!window._ensayoHorasCache[kf][nom]) window._ensayoHorasCache[kf][nom] = {};
+          Object.keys(_lote[kf][nom]).forEach(function(pl){ window._ensayoHorasCache[kf][nom][pl] = _lote[kf][nom][pl]; });
         });
-        // Actualizar celdas HORAS si Ensayo está renderizado (cualquier tab)
-        var _ensayoArea = document.getElementById('ensayo-form-area');
+      });
+      var _ensayoArea = document.getElementById('ensayo-form-area');
+      var _fEl = document.getElementById('ensayo-fecha');
+      var _hFecha = (_fEl && _fEl.value && _lote[_fEl.value]) ? _fEl.value : Object.keys(_fechasTocadas)[0];
+      if (_hFecha && window._ensayoHorasCache[_hFecha]) {
         if (_ensayoArea && window._ensayoSetHrsEl) {
-          Object.keys(window._ensayoHorasCache[_hFecha]).forEach(function(modName) {
+          Object.keys(_lote[_hFecha] || {}).forEach(function(modName) {
             var encodedMod = encodeURIComponent(modName);
             var el = _ensayoArea.querySelector('[data-mod="' + encodedMod + '"][id^="ensayohrs_"]');
             if (el) window._ensayoSetHrsEl(el, window._ensayoHorasCache[_hFecha][modName]);
           });
-          console.log('[HEL-HORAS] Celdas HORAS actualizadas en Ensayo:', Object.keys(window._ensayoHorasCache[_hFecha]).length, 'modelos');
         } else if (_ensayoArea) {
-          // _ensayoSetHrsEl no existe aún, refrescar todo
-          var _fEl = document.getElementById('ensayo-fecha');
           if (_fEl && _fEl.value === _hFecha) {
             setTimeout(function(){ try{ ensayoCargarDesdeBD(_hFecha); }catch(_e){} }, 300);
           }
         }
       }
-      console.log('[HEL-HORAS-ENSAYO] horas procesadas para '+aptos.length+' modelo(s)');
     }
 
+    /* 4) Resultado HONESTO: solo se muestra éxito si todo se completó */
+    window._helUltimoGuardado = I;
+    var problemas = I.bloqueados.length + I.verifFallo.length + I.fabOmit.length + I.fabFallo.length + I.insFallo.length + I.fabVerif.length + (I.lectura ? 1 : 0);
+    if (!problemas) {
+      if (!(I.hc+I.mayor) && !I.fabOk) toast('Sin cambios: las horas consultadas ya estaban guardadas y reflejadas en Ensayo.','info');
+      else if (!(I.hc+I.mayor)) toast('✅ Las horas ya estaban guardadas; se completó el reflejo en Ensayo de '+I.fabOk+' modelo'+(I.fabOk!==1?'s':'')+'.','success');
+      else toast('✅ '+(I.hc+I.mayor)+' registro'+((I.hc+I.mayor)!==1?'s':'')+' de horas guardado'+((I.hc+I.mayor)!==1?'s':'')+' y verificado'+((I.hc+I.mayor)!==1?'s':'')+', reflejado'+((I.hc+I.mayor)!==1?'s':'')+' en Ensayo'+(I.iguales?' ('+I.iguales+' ya estaban iguales)':'')+(I.mayor?' ('+I.mayor+' ya tenían un valor mayor confirmado por otro proceso y se conservó)':'')+(I.fabMayor?' (Ensayo ya tenía un valor mayor en '+I.fabMayor+' modelo'+(I.fabMayor!==1?'s':'')+' y se conservó)':''),'success');
+    } else {
+      var det = [];
+      if (I.bloqueados.length) det.push(I.bloqueados.length+' bloqueado(s) por ser menores a lo ya guardado (requieren conciliación autorizada)');
+      if (I.verifFallo.length) det.push(I.verifFallo.length+' NO verificado(s) tras guardar ('+I.verifFallo[0]+(I.verifFallo.length>1?' …':'')+')');
+      if (I.fabVerif.length) det.push(I.fabVerif.length+' con Ensayo que no coincide tras guardar ('+I.fabVerif[0]+(I.fabVerif.length>1?' …':'')+')');
+      if (I.fabOmit.length) det.push(I.fabOmit.length+' sin reflejar en Ensayo ('+I.fabOmit[0]+(I.fabOmit.length>1?' …':'')+')');
+      if (I.fabFallo.length) det.push(I.fabFallo.length+' con error al actualizar Ensayo');
+      if (I.insFallo.length) det.push('error al crear filas de horas en Ensayo');
+      if (I.lectura) det.push(I.lectura);
+      toast('⚠️ Guardado PARCIAL: '+(I.hc+I.mayor)+' registro(s) verificados en horas_conexion. '+det.join('; ')+'. Puedes reintentar: lo ya guardado no se duplica.','warn');
+      console.warn('[HEL-SAVE] guardado parcial:', I);
+    }
+    helRenderTabla('');
+    helActualizarTotales();
   } catch(e){
     console.error('[HEL-SAVE]',e);
     toast('❌ Error al guardar: '+(e.message||e),'error');
@@ -154151,7 +154571,7 @@ async function helImportarRetroactivo() {
   var platLabel=_HEL_DOM_LABEL[platSel]||'Chaturbate';
 
   // Filtrar solo modelos de la plataforma seleccionada
-  var modsValidos=_helResultados.filter(function(r){ return r.plat===platSel&&r.username&&r.username.trim(); });
+  var modsValidos=_helResultados.filter(function(r){ return r.plat===platSel&&r.username&&r.username.trim()&&!r.ambigua; });
   if(!modsValidos.length){ if(typeof toast==='function') toast('No hay modelos de '+platLabel+' cargados en la tabla principal','error'); return; }
 
   var fechas=[];
@@ -154192,13 +154612,15 @@ async function helImportarRetroactivo() {
       try {
         var res=await helFetchActivity(m.username.trim(),platSel,fecha,fecha);
         if(res&&!res._http403&&res.status){
-          var parsed=helParseTotalTime(res);
-          if(parsed){
+          var parsed=helValidarTotalTime(res,1440);
+          if(parsed.ok){
             registrosDia.push({
               modelo_id:m.id,fecha:fecha,plataforma:platLabel,
-              horas:Math.round(((parsed.horas||0)+(parsed.minutos||0)/60)*10000)/10000,
-              minutos:parsed.minutos||0,fuente:platSel+'_api_retro'
+              horas:parsed.horas,
+              minutos:parsed.minutos,fuente:platSel+'_api_retro'
             });
+          } else {
+            errores++; console.warn('[HEL-RETRO] '+fecha+' '+m.nombre+': respuesta inválida ('+parsed.motivo+'), no se guarda');
           }
         }
       } catch(e){ errores++; console.warn('[HEL-RETRO] '+fecha+' '+m.nombre+': '+(e.message||e)); }
@@ -154206,20 +154628,16 @@ async function helImportarRetroactivo() {
     }
     if(registrosDia.length>0&&!_helRetroAbortado){
       try {
-        var respDia=await fetch(
-          'https://mqafwoaghwhnvorerjha.supabase.co/rest/v1/horas_conexion?on_conflict=modelo_id%2Cfecha%2Cplataforma',
-          { method:'POST',
-            headers:{
-              'apikey':'sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP',
-              'Authorization':'Bearer sb_publishable_aFR9VQR68If1Nc-ZO0cI6w_FgDLLsNP',
-              'Content-Type':'application/json',
-              'Prefer':'resolution=merge-duplicates,return=minimal'
-            },
-            body:JSON.stringify(registrosDia)
-          }
-        );
-        if(respDia.ok){ totalGuardados+=registrosDia.length; }
-        else { errores++; console.error('[HEL-RETRO-SAVE] HTTP '+respDia.status); }
+        /* p268: misma protección que el guardado normal — no se sobrescribe lo ya guardado si la consulta trae MENOS */
+        var _itemsDia = registrosDia.map(function(g){ return { reg: g }; });
+        var _protDia = await helProtegerExistentes(window._supaDb, _itemsDia);
+        if(_protDia.bloqueados.length){ errores += _protDia.bloqueados.length; console.warn('[HEL-RETRO] '+fecha+': '+_protDia.bloqueados.length+' registro(s) NO sobrescrito(s) (menores a lo ya guardado; requieren conciliación autorizada)'); }
+        registrosDia = _protDia.permitidos.map(function(it){ return it.reg; });
+        if(!registrosDia.length) continue;
+        /* p269: escritura que nunca baja lo ya confirmado (alta sin pisar + subida condicionada) y verificación posterior */
+        var _wDia = await helEscribirHorasProtegido(window._supaDb, registrosDia);
+        totalGuardados += _wDia.ok.length + _wDia.mayor.length;
+        if(_wDia.fallo.length){ errores += _wDia.fallo.length; console.error('[HEL-RETRO-SAVE] '+fecha+': '+_wDia.fallo.length+' registro(s) no verificados tras guardar', _wDia.fallo.slice(0,3)); }
       } catch(e2){ errores++; console.error('[HEL-RETRO-SAVE]',e2); }
     }
   }
@@ -154597,9 +155015,11 @@ async function hlpConsultar(){
       var res=await helFetchActivity(r.username, r.plat, f.desde, f.hasta);
       if(res && res._http403){ r.estado='sin-trofeo'; r.error_msg='No Trophy Found (HTTP 403)'; }
       else if(res && res.status){
-        var pr=helParseTotalTime(res);
-        if(pr){ r.horas=pr.horas; r.minutos=pr.minutos; r.horas_txt=pr.txt; r.totalMin=pr.totalMin; }
-        r.estado='ok';
+        /* p269: respuesta validada; el máximo posible depende de los días consultados */
+        var _dias=Math.max(1,Math.round((new Date(f.hasta+'T12:00:00')-new Date(f.desde+'T12:00:00'))/86400000)+1);
+        var pr=helValidarTotalTime(res,_dias*1440);
+        if(pr.ok){ r.horas=pr.horas; r.minutos=pr.minutos; r.horas_txt=pr.txt; r.totalMin=pr.totalMin; r.estado='ok'; }
+        else { r.horas=null; r.minutos=0; r.totalMin=0; r.horas_txt='—'; r.estado='error'; r.error_msg='Respuesta de CBHours inválida ('+pr.motivo+')'; }
       } else {
         var msg=(res&&res.message)||(res&&String(res.error))||'Error desconocido', low=msg.toLowerCase();
         var tro=low.indexOf('trophy')!==-1;

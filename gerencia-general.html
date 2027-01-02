@@ -70414,6 +70414,7 @@ async function _jdUsuariosCrearReal() {
     try { toast('✅ Portal de ' + nombre + ' creado correctamente', 'success'); } catch(e) {}
     /* Alta de modelo Fornax terminada: de vuelta a la base de datos de Fornax */
     try{ var _vf = window._cemVolverFnx; if(_vf && (Date.now()-_vf.t) < 45*60000 && String(perfilId)===String(_vf.ent)){ setTimeout(function(){ try{ cemIrBaseFornax(); }catch(_g){ console.warn('[CEM] volver a Fornax', _g); } }, 600); } }catch(_v){}
+    try{ var _vg = window._cemVolverGe; if(_vg && (Date.now()-_vg.t) < 45*60000 && String(perfilId)===String(_vg.ent)){ setTimeout(function(){ try{ cemIrBaseGE(); }catch(_g2){ console.warn('[CEM] volver a Modelos GE', _g2); } }, 600); } }catch(_v2){}
   } catch(e) {
     errEl.style.color = '#ef4444';
     errEl.textContent = '❌ ' + e.message;
@@ -118557,6 +118558,7 @@ function cemIrBaseFornax(){
   cemVolver();
 }
 function cemVolver(){
+  window._CEM_GE_ADMIN = false;
   var b=window._CEM_BACK_TAB||'', pg=window._CEM_BACK_PAGE||'', emp=window._CEM_BACK_EMPRESA||null, tipo=window._CEM_BACK_TIPO||'';
   window._CEM_TIPO_FORZADO=null; window._CEM_BACK_TAB=null; window._CEM_BACK_PAGE=null; window._CEM_BACK_EMPRESA=null; window._CEM_BACK_TIPO=null;
   if(!pg){ pg = (typeof _horbAdmin==='function' && _horbAdmin()) ? 'bases-de-datos' : 'exec-base-datos'; }
@@ -130240,6 +130242,7 @@ function _cemTituloBanner(){
   var _tp = (typeof _cemTipo!=='undefined') ? _cemTipo : '';
   var _esExec = !!(window._CEM_ORIGEN_MIBD || (typeof _cemEsExec==='function' && _cemEsExec()));
   var _tituloNuevo = 'Creación de Estudios y Modelos';
+  if(typeof _cemEsGeAdminNuevo==='function' && _cemEsGeAdminNuevo() && !ed){ t.textContent='Creación de Modelos del Grupo Empresarial'; try{ var _s1=t.parentNode && t.parentNode.querySelector('.efac3-banner-sub'); if(_s1) _s1.textContent='Registro de la modelo, documentos, contrato y acceso al sistema'; }catch(_){} return; }
   if(typeof _cemEsFnxAdminNuevo==='function' && _cemEsFnxAdminNuevo() && !ed){ t.textContent='Creación de Modelos Fornax'; try{ var _s0=t.parentNode && t.parentNode.querySelector('.efac3-banner-sub'); if(_s0) _s0.textContent='Registro de la modelo, documentos, contrato y acceso al sistema'; }catch(_){} return; }
   if(_esExec && _tp==='estudio') _tituloNuevo = 'Creación de Estudio Aliado';
   else if(_esExec && _tp==='modelo') _tituloNuevo = (String(window._CEM_EMPRESA||'').toLowerCase().indexOf('fornax')!==-1) ? 'Creación de Modelo Fornax' : 'Creación de Modelo Independiente';
@@ -131470,6 +131473,9 @@ async function _cemSubmitFormImpl(e){
     if(!String(datos.modelo_telefono||'').replace(/\D/g,'').length){ toast('⚠️ Escriba el celular / WhatsApp de la modelo: allí se le avisará que ya puede firmar su contrato','warn'); return; }
     datos.nivel_fornax = 'Orbita';
   }
+  if(!_esFnxCreate && datos.tipo === 'modelo' && _cemEsGeAdminNuevo()){
+    if(!String(datos.modelo_telefono||'').replace(/\D/g,'').length){ toast('⚠️ Escriba el celular / WhatsApp de la modelo: allí se le avisará que ya puede firmar su contrato','warn'); return; }
+  }
   if(btn){ btn.disabled = true; btn.textContent = '⏳ Creando registro y perfil...'; }
 
   try{
@@ -131480,7 +131486,7 @@ async function _cemSubmitFormImpl(e){
   }finally{
     if(btn){
       btn.disabled = false;
-      btn.textContent = _cemEsFnxAdminNuevo() ? '🔑 Generar contrato y crear acceso al sistema' : '🏢 Guardar Registro';
+      btn.textContent = _cemEsFnxAdminNuevo() ? '🔑 Generar contrato y crear acceso al sistema' : (_cemEsGeAdminNuevo() ? 'Generar contrato y crear acceso al sistema' : '🏢 Guardar Registro');
     }
   }
 }
@@ -131503,7 +131509,10 @@ async function cemCrearRegistroYPerfil(datos){
      y en revisión hasta que el superadmin apruebe la solicitud y cree el acceso. */
   var _esExecCrea = !!(_jdCurrentUser && _jdCurrentUser.rol==='ejecutivo') && ((datos.empresa||window._CEM_EMPRESA||'').toLowerCase().indexOf('fornax')===-1);
   var _esFnxAdm = !esEst && _cemEsFnxAdminNuevo() && ((datos.empresa||window._CEM_EMPRESA||'').toLowerCase().indexOf('fornax')!==-1);
+  var _esGeAdm = !esEst && _cemEsGeAdminNuevo() && ((datos.empresa||window._CEM_EMPRESA||'').toLowerCase().indexOf('fornax')===-1);
+  var _esAdmFlujo = _esFnxAdm || _esGeAdm;   /* administración crea la modelo con documentos → contrato → acceso (Fornax o Grupo Empresarial) */
   if(_esFnxAdm){ datos.flujo = 'aprobacion_acceso'; datos.nivel_fornax = 'Orbita'; datos.creado_admin_fnx = true; }
+  if(_esGeAdm){ datos.flujo = 'aprobacion_acceso'; datos.creado_admin_ge = true; }
   var _execEmpId = '', _execEmpNom = '';
   if(_esExecCrea){
     _execEmpId  = String((typeof _empPerfilId!=='undefined' && _empPerfilId) || (_jdCurrentUser && _jdCurrentUser.id) || '').trim();
@@ -131591,7 +131600,8 @@ async function cemCrearRegistroYPerfil(datos){
     localModNuevo.empresa = datos.empresa || window._CEM_EMPRESA || '';
     var _esFnxNuevo = (localModNuevo.empresa||'').toLowerCase().indexOf('fornax')!==-1;
     localModNuevo.monitor = _esFnxNuevo ? (datos.monitor||'') : (execNombre||'');
-    if(_esExecCrea || _esFnxAdm){ localModNuevo.vinc_pend = 'revision'; }
+    if(_esExecCrea || _esAdmFlujo){ localModNuevo.vinc_pend = 'revision'; }
+    if(_esGeAdm){ localModNuevo.telefono = datos.modelo_telefono || ''; }
     if(_esFnxAdm){
       localModNuevo.estado = 'Activa'; localModNuevo.empresa = 'Fornax'; localModNuevo.nivel_fornax = 'Orbita';
       localModNuevo.telefono = datos.modelo_telefono || '';
@@ -131664,7 +131674,7 @@ async function cemCrearRegistroYPerfil(datos){
     }
     };
     /* Flujo administrador Fornax: primero se crea la solicitud (rápido) y después se guarda el registro de la modelo */
-    if(!_esFnxAdm) _guardarModelo();
+    if(!_esAdmFlujo) _guardarModelo();
   }
 
   // ── PASO 2: Crear solicitud para el Superadministrador ───────────────────
@@ -131701,11 +131711,11 @@ async function cemCrearRegistroYPerfil(datos){
       solRow.responsable2_telefono = _tcR.responsable2_telefono || '';
     }
   }catch(_rr){ console.warn('[CEM] responsables de la solicitud:', _rr); }
-  if(_esFnxAdm){ try{ var _bP=document.getElementById('cem-btn-submit'); if(_bP) _bP.textContent='⏳ Creando solicitud…'; console.log('[FNX-ADM] creando solicitud'); }catch(_){} }
+  if(_esAdmFlujo){ try{ var _bP=document.getElementById('cem-btn-submit'); if(_bP) _bP.textContent='⏳ Creando solicitud…'; console.log('[FNX-ADM] creando solicitud'); }catch(_){} }
   if(db){
     var rSol;
-    if(_esFnxAdm){
-      /* Flujo administrador Fornax: debe ser rápido. Con tiempo límite y un segundo intento más liviano. */
+    if(_esAdmFlujo){
+      /* Flujo administrador (Fornax o Grupo Empresarial): debe ser rápido. Con tiempo límite y un segundo intento más liviano. */
       var _tIns = function(pr, ms){ return Promise.race([Promise.resolve(pr), new Promise(function(r){ setTimeout(function(){ r({ timeout:true, error:{ message:'sin respuesta' } }); }, ms); })]); };
       try{ console.log('[FNX-ADM] tamaño de la solicitud (caracteres):', JSON.stringify(solRow).length); }catch(_){}
       rSol = await _tIns(db.from('jd_solicitudes_exec').insert([solRow]).select('id').single(), 12000);
@@ -131734,14 +131744,14 @@ async function cemCrearRegistroYPerfil(datos){
   try{
     if(typeof jdLogVinculacion === 'function'){
       var _pLog = jdLogVinculacion(datos.tipo, entidadId, nombreEntidad,
-        'REGISTRO CREADO — ' + (_esFnxAdm ? 'Administración registró' : 'Ejecutivo ' + execNombre + ' registró') + ' nuevo ' + datos.tipo + '. Solicitud enviada al Superadministrador.',
+        'REGISTRO CREADO — ' + (_esAdmFlujo ? 'Administración registró' : 'Ejecutivo ' + execNombre + ' registró') + ' nuevo ' + datos.tipo + '. Solicitud enviada al Superadministrador.',
         null, 'SOLICITUD CREADA', 'ID Solicitud: ' + (solId||'pendiente'));
-      if(!_esFnxAdm) await _pLog;   /* en el flujo del administrador no se espera: el registro de trazabilidad no debe frenar el proceso */
+      if(!_esAdmFlujo) await _pLog;   /* en el flujo del administrador no se espera: el registro de trazabilidad no debe frenar el proceso */
     }
   }catch(_te){ console.warn('[CEM] trazabilidad error:', _te); }
 
   // ── Administrador creando una modelo Fornax: documentos → contrato → acceso con PIN (sin modal de solicitud) ──
-  if(_esFnxAdm){
+  if(_esAdmFlujo){
     var _bF = document.getElementById('cem-btn-submit');
     var _paso = function(t){ try{ if(_bF) _bF.textContent = t; console.log('[FNX-ADM] '+t); }catch(_){} };
     var _esp = function(pr, ms, et){ return Promise.race([Promise.resolve(pr), new Promise(function(r){ setTimeout(function(){ console.warn('[FNX-ADM] tiempo agotado en: '+et); try{ toast('⚠️ Tardó demasiado en: '+et+'. Se continúa con el siguiente paso.','warn'); }catch(_){} r('TIMEOUT'); }, ms); })]); };
@@ -131756,15 +131766,16 @@ async function cemCrearRegistroYPerfil(datos){
     }catch(_eD){ console.warn('[FNX-ADM] docs', _eD); }
     try{ cemCargarMisRegistros(); }catch(_){}
     window._cemUltimoGuardado = { t:Date.now(), nombre:nombreEntidad };
-    window._cemVolverFnx = { t:Date.now(), ent:String(entidadId) };   /* al crear su portal de acceso, se vuelve a la base de datos de Fornax */
+    if(_esFnxAdm) window._cemVolverFnx = { t:Date.now(), ent:String(entidadId) };   /* al crear su portal de acceso, se vuelve a la base de datos de Fornax */
+    else window._cemVolverGe = { t:Date.now(), ent:String(entidadId) };            /* Grupo Empresarial: se vuelve a la pestaña Modelos GE */
     setTimeout(function(){
       try{ cemLimpiarForm(); }catch(_){}
       /* cemLimpiarForm deja el formulario en «Estudio»: se restablece «Modelo Fornax» y se vuelve al paso 1 */
-      try{ cemSetTipo('modelo'); cemAdaptarParaEmpresa('Fornax'); cemGoStep(1); _cemAplicarModoExec(); }catch(_r){}
+      try{ cemSetTipo('modelo'); cemAdaptarParaEmpresa(_esFnxAdm ? 'Fornax' : 'GrupoEmpresarial'); cemGoStep(1); _cemAplicarModoExec(); }catch(_r){}
     }, 1500);
     try{ _paso('⏳ Generando contratos y acceso…'); await _esp(fnxAdminFinalizar(String(solId), entidadId, nombreEntidad), 90000, 'generar los contratos y el acceso'); }catch(_eF){ console.warn('[FNX-ADM] finalizar', _eF); toast('❌ '+(_eF&&_eF.message||_eF),'error'); }
     /* Terminado el guardado: se vuelve a la base de datos de Fornax (la ventana «Crear portal de acceso» queda abierta encima) */
-    try{ cemIrBaseFornax(); }catch(_vb){ console.warn('[CEM] volver a Fornax', _vb); }
+    try{ if(_esFnxAdm) cemIrBaseFornax(); else cemIrBaseGE(); }catch(_vb){ console.warn('[CEM] volver a la base de datos', _vb); }
     return;
   }
 
@@ -134432,12 +134443,30 @@ function cemNuevoDe(empresa){
   window._CEM_TIPO_FORZADO = 'modelo';
   window._CEM_EDIT_ID      = null;
   window._CEM_EDIT_TIPO    = null;
+  /* Modelo del Grupo Empresarial creada por la administración: mismo proceso que la modelo Fornax (documentos, contrato y acceso al sistema) */
+  window._CEM_GE_ADMIN     = (_emp.toLowerCase().indexOf('fornax')===-1) && !_cemEsExec();
+  window._cemExecDocs      = {};
   goPage('exec-crear-estudio-modelo');
   /* Afirmar tipo (Modelo independiente) y empresa tras el render del formulario */
   setTimeout(function(){
     if(typeof cemSetTipo==='function') cemSetTipo('modelo');
     if(typeof cemAdaptarParaEmpresa==='function') cemAdaptarParaEmpresa(_emp);
+    try{ _cemTituloBanner(); _cemAplicarModoExec(); }catch(_eG){}
   }, 150);
+}
+
+/* ¿La administración está creando una modelo del Grupo Empresarial nueva? (flujo con documentos → contrato → acceso, igual que Fornax) */
+function _cemEsGeAdminNuevo(){
+  try{
+    var _e = String(window._CEM_EMPRESA||'').toLowerCase();
+    return !!(window._CEM_GE_ADMIN && !(window._CEM_EDIT_ID && window._CEM_EDIT_TIPO) && !_cemEsExec() && _e!=='' && _e.indexOf('fornax')===-1 && (typeof _cemTipo==='undefined' || _cemTipo==='modelo'));
+  }catch(_){ return false; }
+}
+/* Vuelve a la pestaña Modelos GE de la base de datos */
+function cemIrBaseGE(){
+  try{ window._cemVolverGe = null; window._CEM_BACK_PAGE='bases-de-datos'; window._CEM_BACK_TIPO='modelos_ge'; window._CEM_BACK_EMPRESA='ge'; window._CEM_BACK_TAB=null; }catch(_){}
+  cemVolver();
+  try{ window._CEM_GE_ADMIN = false; window._CEM_EMPRESA = ''; }catch(_){}
 }
 
 /* ─── Guardar nuevo modelo Fornax directamente sin flujo de solicitud ─── */
@@ -134584,6 +134613,7 @@ function fnxNuevoModelo(){
   window._CEM_EDIT_ID     = null;
   window._CEM_EDIT_TIPO   = null;
   window._CEM_FNX_ADMIN   = !_cemEsExec();   /* el administrador crea la modelo con documentos, contrato y acceso (como el ejecutivo comercial) */
+  window._CEM_GE_ADMIN    = false;
   window._cemExecDocs     = {};
   goPage('exec-crear-estudio-modelo');
   // Aplicar tipo y empresa tras render (cemInit ya lo hace vía _CEM_TIPO_FORZADO, pero reafirmamos)
@@ -134641,10 +134671,11 @@ window._cemExecDocs = window._cemExecDocs || {};
 function _cemEsExec(){ return !!(typeof _jdCurrentUser!=='undefined' && _jdCurrentUser && _jdCurrentUser.rol==='ejecutivo'); }
 function _cemAplicarModoExec(){
   var fa=_cemEsFnxAdminNuevo();
-  var ex=_cemEsExec() || fa;
+  var ga=_cemEsGeAdminNuevo();
+  var ex=_cemEsExec() || fa || ga;
   /* Nivel Fornax: toda modelo nueva entra en Órbita (fijo) */
   try{ var nv=document.getElementById('cem-fnx-nivel-fornax'); if(nv){ if(fa){ nv.value='Orbita'; nv.disabled=true; nv.dataset.fijo='1'; } else if(nv.dataset.fijo){ nv.disabled=false; delete nv.dataset.fijo; } } }catch(_n){}
-  try{ var bs=document.getElementById('cem-btn-submit'); if(bs && fa && !bs.disabled) bs.textContent='🔑 Generar contrato y crear acceso al sistema'; }catch(_b){}
+  try{ var bs=document.getElementById('cem-btn-submit'); if(bs && fa && !bs.disabled) bs.textContent='🔑 Generar contrato y crear acceso al sistema'; else if(bs && ga && !bs.disabled) bs.textContent='Generar contrato y crear acceso al sistema'; }catch(_b){}
   var edEst = ex && window._CEM_EDIT_ID && window._CEM_EDIT_TIPO==='estudio';
   var edMod = ex && window._CEM_EDIT_ID && window._CEM_EDIT_TIPO==='modelo';
   var a=document.getElementById('cem-acceso-section'), d=document.getElementById('cem-exec-docs-section');
@@ -145395,7 +145426,7 @@ async function solicCerrarPorAcceso(entId, tipo, nombre, info){
         try{ if(typeof jdLogVinculacion==='function') await jdLogVinculacion(tp, entId, nombre||'', 'ACCESO CREADO', 'CONTRATO GENERADO', 'CONTRATO POR FIRMAR', 'Perfil de acceso creado. Contrato generado y pendiente de firma.'); }catch(_){}
         /* AION avisa al ejecutivo comercial: perfil creado, contrato por firmar, usuario, PIN y enlace de ingreso */
         var waSt = 'error';
-        if(de.creado_admin_fnx){
+        if(de.creado_admin_fnx || de.creado_admin_ge){
           /* Modelo Fornax creada por el administrador: AION le avisa directamente a la modelo que ya puede ingresar a firmar */
           try{
             if(!_waSistemaCfg || !_waSistemaCfg.enabled){ await _waCargarConfigSistema(); }
